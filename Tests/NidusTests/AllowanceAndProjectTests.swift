@@ -73,7 +73,7 @@ struct AllowanceTests {
         let (categorizer, totals) = setup(newsUsed: 1200)
         let rows = CategoryTargetProgress.allowanceRows(totals: totals, categorizer: categorizer)
         #expect(rows.map(\.groupID) == ["news", "video"])
-        #expect(rows.allSatisfy(\.isAllowance))
+        #expect(rows.allSatisfy { $0.isAllowance })
         #expect(rows[0].text == "News 20 min of 30 min allowed")
         #expect(!rows[0].isMet)
         #expect(rows[1].done == 0)
@@ -101,7 +101,7 @@ struct AllowanceTests {
         #expect(CategoryTargetProgress.leadingAllowance(CategoryTargetProgress.allowanceRows(totals: none, categorizer: quiet)) == nil)
     }
 
-    @Test func theListTitleNamesWhatItHolds() {
+    @Test @MainActor func theListTitleNamesWhatItHolds() {
         let (categorizer, totals) = setup(newsUsed: 600)
         let targets = CategoryTargetProgress.rows(totals: totals, categorizer: categorizer)
         let allowances = CategoryTargetProgress.allowanceRows(totals: totals, categorizer: categorizer)
@@ -111,7 +111,7 @@ struct AllowanceTests {
     }
 
     @Test func aCardIsDueOnceTheAllowanceIsUsedUpAndNotAgain() {
-        let (categorizer, under) = setup(newsUsed: 1770)
+        let (categorizer, under) = setup(newsUsed: 1740) // 29 min: times are compared as whole minutes
         #expect(AllowanceNudge.due(totals: under, categorizer: categorizer, shown: []).isEmpty)
         let (_, reached) = setup(newsUsed: 1800, videoUsed: 3700)
         #expect(AllowanceNudge.due(totals: reached, categorizer: categorizer, shown: []).map(\.groupID) == ["news", "video"])
