@@ -41,6 +41,9 @@ final class NidusModel: NSObject, ObservableObject {
     /// (AllowanceNudge.swift).
     var lastAllowanceCheck: Date?
     var allowanceTask: Task<Void, Never>?
+    /// The same for the end-of-day card (EndOfDayCard.swift).
+    var lastEndOfDayCheck: Date?
+    var endOfDayTask: Task<Void, Never>?
 
     /// The goal typed into the popover, kept while it closes and opens.
     @Published var goalDraft = ""
@@ -171,6 +174,7 @@ final class NidusModel: NSObject, ObservableObject {
                 // Returns at once unless a minute has passed and a
                 // category has a daily allowance.
                 self?.checkAllowances()
+                self?.checkEndOfDay()
             }
             .store(in: &subscriptions)
         controller.$activityDayVersion
@@ -182,6 +186,7 @@ final class NidusModel: NSObject, ObservableObject {
                 // is saved every couple of minutes while time is counted,
                 // so allowances are looked at all day without a timer.
                 self?.checkAllowances()
+                self?.checkEndOfDay()
             }
             .store(in: &subscriptions)
         controller.$browserAccess
@@ -265,6 +270,8 @@ final class NidusModel: NSObject, ObservableObject {
         widgetTodayTask?.cancel()
         allowanceTask?.cancel()
         allowanceTask = nil
+        endOfDayTask?.cancel()
+        endOfDayTask = nil
         widgetToday = nil
         widgetTodayThrottle = WidgetTodayThrottle()
     }
@@ -663,6 +670,9 @@ final class NidusModel: NSObject, ObservableObject {
             // The next block is already running: the glyph stays a brain.
             nextBlockFollowedEnd = engine?.session != nil
             if !nextBlockFollowedEnd { menuBar?.sessionDidEnd(completed: reason == .completed) }
+            // The end-of-day card waited for the session; this is the look
+            // the end asks for (a card still up makes it wait for the next).
+            checkEndOfDay(force: true)
         case .undone:
             // The same session is running again: its card, question and next
             // step are void (the entry they belong to is gone), and the menu
