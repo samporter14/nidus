@@ -37,6 +37,10 @@ struct FocusCategory: Codable, Hashable, Sendable, Identifiable {
     /// target. Only Activity and the Today views read it; it never affects
     /// blocking. See `CategoryTarget`. 0.7.1.
     var dailyTarget: TimeInterval? = nil
+    /// The most a day in this category is meant to hold, in seconds ("News
+    /// 30 min"). nil: no allowance. Reaching it shows one gentle card a day;
+    /// it never blocks anything. See `CategoryTarget`. 0.7.2.
+    var dailyAllowance: TimeInterval? = nil
 
     /// How Activity reads time in a category. Work is the Work group and any
     /// category the user sets to work; neutral time is never drift.
@@ -78,7 +82,7 @@ struct FocusCategory: Codable, Hashable, Sendable, Identifiable {
 }
 
 extension FocusCategory {
-    enum CodingKeys: String, CodingKey { case id, name, symbol, apps, websites, websiteExceptions, role, color, dailyTarget }
+    enum CodingKeys: String, CodingKey { case id, name, symbol, apps, websites, websiteExceptions, role, color, dailyTarget, dailyAllowance }
 
     /// 0.3's fields as before; the exceptions on their own, so a category
     /// saved before 0.4 (or one exception written wrongly) still loads.
@@ -93,6 +97,7 @@ extension FocusCategory {
         role = c.decodeTolerant(Role.self, forKey: .role) ?? Role.fallback(forID: id)
         color = CategoryPalette.valid(c.decodeTolerant(Int.self, forKey: .color))
         dailyTarget = CategoryTarget.valid(c.decodeTolerant(TimeInterval.self, forKey: .dailyTarget))
+        dailyAllowance = CategoryTarget.valid(c.decodeTolerant(TimeInterval.self, forKey: .dailyAllowance))
     }
 }
 

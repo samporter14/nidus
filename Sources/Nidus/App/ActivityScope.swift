@@ -105,20 +105,21 @@ struct ActivityScope {
     /// the whole scope's: `focused` is carried over, not cut.
     func totals(in groupID: String, using categorizer: ActivityCategorizer, calendar: Calendar = .current) -> ActivityTotals {
         var seen: [String: String] = [:]
-        func group(appID: String, site: String?, url: String?) -> String {
-            let key = appID + "\u{1}" + (url ?? site ?? "")
+        func group(appID: String, site: String?, url: String?, title: String?) -> String {
+            let project = ActivityOverrides.project(appID: appID, title: title)
+            let key = appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (project ?? "")
             if let known = seen[key] { return known }
-            let id = categorizer.category(appID: appID, site: site, url: url) ?? ActivityCategorizer.uncategorizedID
+            let id = categorizer.category(appID: appID, site: site, url: url, title: project) ?? ActivityCategorizer.uncategorizedID
             seen[key] = id
             return id
         }
-        let stretches = categoryStretches.filter { $0.seconds > 0 && group(appID: $0.appID, site: $0.site, url: $0.url) == groupID }
+        let stretches = categoryStretches.filter { $0.seconds > 0 && group(appID: $0.appID, site: $0.site, url: $0.url, title: $0.title) == groupID }
         var rows: [(day: Date, row: FocusActivity)] = stretches.map { stretch in
             (calendar.startOfDay(for: stretch.start),
              FocusActivity(appID: stretch.appID, appName: stretch.appName, site: stretch.site, title: stretch.title,
                            seconds: stretch.seconds))
         }
-        rows += categoryRows.filter { group(appID: $0.row.appID, site: $0.row.site, url: nil) == groupID }
+        rows += categoryRows.filter { group(appID: $0.row.appID, site: $0.row.site, url: nil, title: $0.row.title) == groupID }
         var result = ActivityTotals(rows: rows, focused: totals.focused)
         result.noteAddresses(from: stretches)
         return result
@@ -205,9 +206,9 @@ struct ActivityRibbon {
         var groupOf: [String: String] = [:]
         func seriesKey(of stretch: FocusActivitySegment) -> String {
             guard case .category(let categorizer) = colorBy else { return stretch.appID }
-            let address = stretch.appID + "\u{1}" + (stretch.url ?? stretch.site ?? "")
+            let address = stretch.categoryKey
             if let known = groupOf[address] { return known }
-            let id = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url) ?? ActivityCategorizer.uncategorizedID
+            let id = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title) ?? ActivityCategorizer.uncategorizedID
             groupOf[address] = id
             return id
         }

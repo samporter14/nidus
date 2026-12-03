@@ -115,12 +115,12 @@ enum ActivityDrift {
         var groups: [String: String?] = [:]
         var runs: [Run] = []
         for stretch in stretches.filter({ $0.end > $0.start }).sorted(by: { $0.start < $1.start }) {
-            let key = stretch.appID + "\u{1}" + (stretch.url ?? stretch.site ?? "")
+            let key = stretch.categoryKey
             let group: String?
             if let known = groups[key] {
                 group = known
             } else {
-                group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url)
+                group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
                 groups[key] = .some(group)
             }
             let distracting = categorizer.isDistracting(group: group)

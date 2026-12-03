@@ -15,8 +15,11 @@ struct ActivityCountTarget: Equatable {
     var appName: String?
     var site: String?
     var url: String?
+    /// A coding project's name: it counts as itself, in any coding app.
+    var project: String?
 
-    /// Apps count as themselves. A website counts as its site; one that is
+    /// Apps count as themselves. A coding project counts as itself, apart
+    /// from the app it was open in. A website counts as its site; one that is
     /// only a label with no page behind it counts as the app it was in. A
     /// document counts as its site if it has one, else its app. Categories
     /// are not counted as anything.
@@ -28,6 +31,7 @@ struct ActivityCountTarget: Equatable {
             self.init(appID: rank.sourceAppID, appName: rank.sourceAppName, site: rank.id, url: rank.url)
         case .documents:
             self.init(appID: rank.appID, appName: rank.appName, site: rank.site, url: rank.url)
+            if ActivityTotals.isProjectKey(rank.id) { project = rank.name }
         case .categories:
             return nil
         }
@@ -43,6 +47,7 @@ struct ActivityCountTarget: Equatable {
 
     /// What the menu says is being moved.
     var label: String {
+        if let project { return project }
         let isPage = ActivityCategorizer.address(site: site, url: url) != nil
         return (isPage ? site : nil) ?? appName ?? appID ?? site ?? ""
     }
@@ -55,7 +60,8 @@ struct ActivityCountAsMenu: View {
     var counted: () -> Void = {}
 
     var body: some View {
-        let current = model.activityAssignment(appID: target.appID, site: target.site, url: target.url)
+        let current = model.activityAssignment(appID: target.appID, site: target.site, url: target.url,
+                                               project: target.project)
         Menu("Count \(target.label) as") {
             choice(model.workGroup.name, .work, current)
             ForEach(model.categories) { choice($0.name, .category($0.id), current) }
@@ -69,7 +75,11 @@ struct ActivityCountAsMenu: View {
     }
 
     private func move(to group: ActivityGroup) {
-        model.countActivity(appID: target.appID, appName: target.appName, site: target.site, url: target.url, as: group)
+        if let project = target.project {
+            model.countActivity(subject: .project(project), name: project, as: group)
+        } else {
+            model.countActivity(appID: target.appID, appName: target.appName, site: target.site, url: target.url, as: group)
+        }
         counted()
     }
 }

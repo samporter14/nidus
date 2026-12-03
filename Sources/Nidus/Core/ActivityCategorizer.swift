@@ -60,6 +60,8 @@ struct ActivityCategorizer: Sendable {
         let role: FocusCategory.Role
         /// Its daily target in seconds, if it has one (CategoryTarget).
         let target: TimeInterval?
+        /// Its daily allowance in seconds, if it has one (CategoryTarget).
+        let allowance: TimeInterval?
         /// Its chart hue (CategoryPalette); the Work group has none, it wears
         /// work's own colour.
         var slot: Int?
@@ -72,6 +74,7 @@ struct ActivityCategorizer: Sendable {
             symbol = category.symbol
             role = category.id == ActivityCategorizer.workID ? .work : category.role
             target = CategoryTarget.valid(category.dailyTarget)
+            allowance = CategoryTarget.valid(category.dailyAllowance)
             apps = Set(category.apps.map(\.bundleID))
             rule = category.websites.isEmpty
                 ? nil
@@ -100,21 +103,25 @@ struct ActivityCategorizer: Sendable {
 
     /// The id of the group a stretch counts under: `workID`, a category's id,
     /// or nil for Uncategorized. `url` is the stretch's address when it has
-    /// one; it is preferred over `site`.
+    /// one; it is preferred over `site`. `title` matters only for a coding
+    /// app, where it is the project (ActivityProjectTitle).
     ///
     /// Order, first hit wins:
     ///  1. an override on the page's exact host, then one on its registrable
     ///     domain (which covers subdomains), then one on the bucket of browser
     ///     pages with no website (local pages, Claude Science);
     ///  2. a group whose website rules match the page;
-    ///  3. an override on the app;
-    ///  4. a group that lists the app;
-    ///  5. Uncategorized.
+    ///  3. an override on the coding project, whichever coding app it was in;
+    ///  4. an override on the app;
+    ///  5. a group that lists the app;
+    ///  6. Uncategorized.
+    /// A project beats its app, so "nidus counts as Work" holds although
+    /// Terminal as a whole counts somewhere else.
     /// A page is judged before its app, so a browser's own override or list
     /// never beats a page that has a category of its own. An override whose
     /// category is gone is skipped, as if it were not there. An override to
     /// Uncategorized is a hit: it beats a list that holds the item.
-    func category(appID: String, site: String?, url: String? = nil) -> String? {
+    func category(appID: String, site: String?, url: String? = nil, title: String? = nil) -> String? {
         let address = Self.address(site: site, url: url)
         if let address, let host = ActivityDomain.site(from: address) {
             if let hit = resolve(overrides.sites[host]) { return hit }
@@ -129,6 +136,10 @@ struct ActivityCategorizer: Sendable {
         }
         if let address, let match = groups.first(where: { $0.rule?.blocks(address) == true }) {
             return match.id
+        }
+        if !overrides.projects.isEmpty, let project = ActivityOverrides.project(appID: appID, title: title),
+           let hit = resolve(overrides.projects[project]) {
+            return hit
         }
         if let hit = resolve(overrides.apps[appID]) { return hit }
         return groups.first { $0.apps.contains(appID) }?.id
@@ -153,9 +164,15 @@ struct ActivityCategorizer: Sendable {
         groups.compactMap { group in group.target.map { (id: group.id, target: $0) } }
     }
 
+    /// The groups that have a daily allowance, Work first and then the
+    /// categories in order, with the allowance in seconds.
+    var allowances: [(id: String, allowance: TimeInterval)] {
+        groups.compactMap { group in group.allowance.map { (id: group.id, allowance: $0) } }
+    }
+
     /// The same, as a group.
-    func group(appID: String?, site: String?, url: String? = nil) -> ActivityGroup {
-        ActivityGroup(id: category(appID: appID ?? "", site: site, url: url))
+    func group(appID: String?, site: String?, url: String? = nil, title: String? = nil) -> ActivityGroup {
+        ActivityGroup(id: category(appID: appID ?? "", site: site, url: url, title: title))
     }
 
     /// An override's id, with nil inside for Uncategorized; nil outside when
@@ -185,20 +202,21 @@ struct ActivityCategorizer: Sendable {
     /// Time per group over a day's stretches, longest first, Uncategorized
     /// as its own entry. Groups with no time are left out.
     func totals(of stretches: [FocusActivitySegment]) -> [ActivityCategoryTotal] {
-        totals(stretches.lazy.map { ($0.appID, $0.site, $0.url, $0.seconds) })
+        totals(stretches.lazy.map { ($0.appID, $0.site, $0.url, $0.title, $0.seconds) })
     }
 
     /// The same over totals rows. These carry no address, so a site is read
     /// as its domain (or its service's page).
     func totals(of rows: [FocusActivity]) -> [ActivityCategoryTotal] {
-        totals(rows.lazy.map { ($0.appID, $0.site, nil, $0.seconds) })
+        totals(rows.lazy.map { ($0.appID, $0.site, nil, $0.title, $0.seconds) })
     }
 
     /// Stretches and the rows of time that has no stretches (a session
     /// recorded without a timeline) counted together.
     func totals(of stretches: [FocusActivitySegment], plus rows: [FocusActivity]) -> [ActivityCategoryTotal] {
-        let items: [(String, String?, String?, TimeInterval)] =
-            stretches.map { ($0.appID, $0.site, $0.url, $0.seconds) } + rows.map { ($0.appID, $0.site, nil, $0.seconds) }
+        let items: [(String, String?, String?, String?, TimeInterval)] =
+            stretches.map { ($0.appID, $0.site, $0.url, $0.title, $0.seconds) }
+            + rows.map { ($0.appID, $0.site, nil, $0.title, $0.seconds) }
         return totals(items)
     }
 
@@ -224,19 +242,21 @@ struct ActivityCategorizer: Sendable {
         return (Self.uncategorizedName, Self.uncategorizedSymbol)
     }
 
-    private func totals(_ items: some Sequence<(String, String?, String?, TimeInterval)>) -> [ActivityCategoryTotal] {
+    private func totals(_ items: some Sequence<(String, String?, String?, String?, TimeInterval)>) -> [ActivityCategoryTotal] {
         // Many stretches share an app and page; the matcher parses a URL for
         // every group, so each distinct one is read once.
         var seen: [String: String?] = [:]
         var seconds: [String: TimeInterval] = [:]
         var uncategorized: TimeInterval = 0
-        for (appID, site, url, time) in items where time.isFinite && time > 0 {
-            let key = appID + "\u{1}" + (url ?? site ?? "")
+        for (appID, site, url, title, time) in items where time.isFinite && time > 0 {
+            // Only a coding app's title (its project) can change the answer.
+            let project = ActivityOverrides.project(appID: appID, title: title)
+            let key = appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (project ?? "")
             let id: String?
             if let known = seen[key] {
                 id = known
             } else {
-                id = category(appID: appID, site: site, url: url)
+                id = category(appID: appID, site: site, url: url, title: project)
                 seen[key] = .some(id)
             }
             if let id { seconds[id, default: 0] += time } else { uncategorized += time }
@@ -254,5 +274,14 @@ struct ActivityCategorizer: Sendable {
                                                 seconds: uncategorized, share: uncategorized / all))
         }
         return result.sorted { ($1.seconds, $0.name) < ($0.seconds, $1.name) }
+    }
+}
+
+extension FocusActivitySegment {
+    /// What decides a stretch's group: its app, its page and, for a coding
+    /// app, its project. Stretches with the same key always count under the
+    /// same group, so callers judge each key once.
+    var categoryKey: String {
+        appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (ActivityOverrides.project(appID: appID, title: title) ?? "")
     }
 }

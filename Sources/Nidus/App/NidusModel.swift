@@ -37,6 +37,10 @@ final class NidusModel: NSObject, ObservableObject {
     var widgetToday: WidgetToday?
     var widgetTodayThrottle = WidgetTodayThrottle()
     var widgetTodayTask: Task<Void, Never>?
+    /// The last look at today's allowances, and the one being worked out
+    /// (AllowanceNudge.swift).
+    var lastAllowanceCheck: Date?
+    var allowanceTask: Task<Void, Never>?
 
     /// The goal typed into the popover, kept while it closes and opens.
     @Published var goalDraft = ""
@@ -162,6 +166,9 @@ final class NidusModel: NSObject, ObservableObject {
                 // Adding time moves the end without a session event; this
                 // writes only when the end or the state changed.
                 self?.publishFocus()
+                // Returns at once unless a minute has passed and a
+                // category has a daily allowance.
+                self?.checkAllowances()
             }
             .store(in: &subscriptions)
         controller.$activityDayVersion
@@ -235,7 +242,7 @@ final class NidusModel: NSObject, ObservableObject {
         stopInbox()
         stopOpenShortcut()
         for id in [Self.welcomeHUDID, Self.browserHUDID, Self.snoozeHUDID, Self.snoozeWaitHUDID, Self.breakHUDID,
-                   Self.workspaceHUDID, Self.stillPausedHUDID] { host?.hud.dismiss(id: id) }
+                   Self.workspaceHUDID, Self.stillPausedHUDID, Self.allowanceHUDID] { host?.hud.dismiss(id: id) }
         // Quitting puts blocked tabs back; demos and renders never touch
         // real browsers.
         controller?.stop(restoringTabs: !Demo.isActive)
@@ -248,6 +255,8 @@ final class NidusModel: NSObject, ObservableObject {
         clearPresentationCaches()
         widgetSetupCache.invalidate()
         widgetTodayTask?.cancel()
+        allowanceTask?.cancel()
+        allowanceTask = nil
         widgetToday = nil
         widgetTodayThrottle = WidgetTodayThrottle()
     }
@@ -794,10 +803,10 @@ extension NidusModel {
         ActivityCategorizer(categories: categories, work: workGroup, overrides: activityOverrides)
     }
 
-    /// Where an app or website counts now. Pass the page's `url` when there
-    /// is one: it is read in preference to `site`.
-    func activityAssignment(appID: String?, site: String?, url: String? = nil) -> ActivityGroup {
-        activityCategorizer.group(appID: appID, site: site, url: url)
+    /// Where an app, website or coding project counts now. Pass the page's
+    /// `url` when there is one: it is read in preference to `site`.
+    func activityAssignment(appID: String?, site: String?, url: String? = nil, project: String? = nil) -> ActivityGroup {
+        activityCategorizer.group(appID: appID, site: site, url: url, title: project)
     }
 
     /// Makes an app or website count as Work, a category or Uncategorized in

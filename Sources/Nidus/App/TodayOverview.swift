@@ -71,6 +71,9 @@ struct TodayOverview {
     /// The first category with a daily target, and today's progress in it.
     /// nil when no category has one.
     let target: CategoryTargetProgress?
+    /// The allowance nearest its end today, among those with any time. nil
+    /// when no category has an allowance or none has been touched.
+    let allowance: CategoryTargetProgress?
     /// The top of each uncapped list, so bars across a list share one scale.
     private let leaders: [ActivityListKind: TimeInterval]
 
@@ -114,6 +117,8 @@ struct TodayOverview {
         let categoryTotals = scope.categoryTotals(using: categorizer)
         categorySplit = CategorySplit(totals: categoryTotals)
         target = CategoryTargetProgress.rows(totals: categoryTotals, categorizer: categorizer).first
+        allowance = CategoryTargetProgress.leadingAllowance(
+            CategoryTargetProgress.allowanceRows(totals: categoryTotals, categorizer: categorizer))
         leaders = [.apps: scope.totals.apps.first?.seconds ?? 0, .websites: scope.totals.sites.first?.seconds ?? 0,
                    .documents: scope.totals.documents.first?.seconds ?? 0]
 

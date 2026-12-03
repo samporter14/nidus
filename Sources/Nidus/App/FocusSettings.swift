@@ -610,6 +610,18 @@ struct FocusCategoryPage: View {
                         .labelsHidden()
                         .frame(width: 140)
                     }
+                    NidusControlRow(title: "Daily allowance",
+                                    infoTip: "The most time a day you want here, like 30 minutes of news. When today reaches it, Nidus shows one gentle card. It doesn't block anything.") {
+                        Picker("Daily allowance", selection: allowanceBinding) {
+                            Text("Off").tag(TimeInterval?.none)
+                            Divider()
+                            ForEach(CategoryTarget.choices(including: category.dailyAllowance), id: \.self) { seconds in
+                                Text(FocusFormat.duration(minutes: max(1, Int(seconds / 60)))).tag(TimeInterval?.some(seconds))
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 140)
+                    }
                 }
 
                 if !isWork, let target = category.mergeTarget(in: model.categories) {
@@ -709,6 +721,11 @@ struct FocusCategoryPage: View {
     private var targetBinding: Binding<TimeInterval?> {
         Binding(get: { CategoryTarget.valid(category?.dailyTarget) },
                 set: { seconds in update { $0.dailyTarget = CategoryTarget.valid(seconds) } })
+    }
+
+    private var allowanceBinding: Binding<TimeInterval?> {
+        Binding(get: { CategoryTarget.valid(category?.dailyAllowance) },
+                set: { seconds in update { $0.dailyAllowance = CategoryTarget.valid(seconds) } })
     }
 
     private var roleBinding: Binding<FocusCategory.Role> {
@@ -943,9 +960,15 @@ struct ActivityOverridesPage: View {
         }
     }
 
+    /// A coding project says so, since its name alone reads like a folder.
+    static func subjectName(_ item: (subject: ActivityOverrides.Subject, entry: ActivityOverrides.Entry)) -> String {
+        if case .project = item.subject { return "\(item.entry.name) (coding project)" }
+        return item.entry.name
+    }
+
     var body: some View {
         NidusSettingsPage {
-            Text("Choose \"Count as\" on an app or website in Activity. It changes how time is counted, never what a session blocks.")
+            Text("Choose \"Count as\" on an app, website or coding project in Activity. It changes how time is counted, never what a session blocks.")
                 .font(.solanum(.label, weight: .regular))
                 .foregroundStyle(.secondary)
             let items = model.activityOverrides.items
@@ -956,7 +979,7 @@ struct ActivityOverridesPage: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(items, id: \.subject) { item in
-                        NidusControlRow(title: "\(item.entry.name) \u{2192} \(groupName(item.entry.group))") {
+                        NidusControlRow(title: "\(Self.subjectName(item)) \u{2192} \(groupName(item.entry.group))") {
                             Button("Remove") { model.removeActivityOverride(item.subject) }
                                 .buttonStyle(.bordered)
                         }

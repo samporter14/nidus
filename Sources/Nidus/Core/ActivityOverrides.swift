@@ -89,6 +89,10 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         case site(String)
         case domain(String)
         case page(BrowserPage)
+        /// A coding project by the name its window titles give it
+        /// (ActivityProjectTitle), across Xcode, VS Code, Cursor and the
+        /// terminals. 0.7.2.
+        case project(String)
     }
 
     var apps: [String: Entry] = [:]
@@ -97,12 +101,23 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
     var domains: [String: Entry] = [:]
     /// `BrowserPage.rawValue` -> override for that bucket.
     var pages: [String: Entry] = [:]
+    /// Coding project name -> override, read before the app's own. 0.7.2.
+    var projects: [String: Entry] = [:]
 
-    var isEmpty: Bool { apps.isEmpty && sites.isEmpty && domains.isEmpty && pages.isEmpty }
+    var isEmpty: Bool { apps.isEmpty && sites.isEmpty && domains.isEmpty && pages.isEmpty && projects.isEmpty }
 
     /// Whether anything is counted as Work.
     var countsAnythingAsWork: Bool {
-        [apps, sites, domains, pages].contains { $0.values.contains { $0.group == .work } }
+        [apps, sites, domains, pages, projects].contains { $0.values.contains { $0.group == .work } }
+    }
+
+    /// The project a stretch is in, as a project override is keyed: its
+    /// title, when the app is a coding app and the title is not empty. nil
+    /// for anything else, so a document's title never matches a project.
+    static func project(appID: String?, title: String?) -> String? {
+        guard ActivityProjectTitle.isProjectApp(appID), let title else { return nil }
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
     }
 
     /// The bucket a stretch falls in when it is a browser with no website
@@ -131,6 +146,7 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         var all = apps.map { (Subject.app($0.key), $0.value) } + sites.map { (Subject.site($0.key), $0.value) }
         all += domains.map { (Subject.domain($0.key), $0.value) }
         all += pages.compactMap { key, value in BrowserPage(rawValue: key).map { (Subject.page($0), value) } }
+        all += projects.map { (Subject.project($0.key), $0.value) }
         return all
             .sorted { ($0.1.name.lowercased(), "\($0.0)") < ($1.1.name.lowercased(), "\($1.0)") }
             .map { (subject: $0.0, entry: $0.1) }
@@ -147,7 +163,7 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         switch Self.subject(appID: appID, site: site, url: url) {
         case .site(let host)?: sites[host] = Entry(group: group, name: host)
         case .app(let id)?: apps[id] = Entry(group: group, name: appName ?? id)
-        case .domain?, .page?, nil: return false
+        case .domain?, .page?, .project?, nil: return false
         }
         return true
     }
@@ -161,6 +177,7 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         case .site(let host): sites[host] = entry
         case .domain(let domain): domains[domain] = entry
         case .page(let page): pages[page.rawValue] = entry
+        case .project(let name): projects[name] = entry
         }
     }
 
@@ -170,6 +187,7 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         case .site(let host): sites[host] = nil
         case .domain(let domain): domains[domain] = nil
         case .page(let page): pages[page.rawValue] = nil
+        case .project(let name): projects[name] = nil
         }
     }
 
@@ -180,6 +198,7 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         sites = sites.filter { $0.value.group != .category(id) }
         domains = domains.filter { $0.value.group != .category(id) }
         pages = pages.filter { $0.value.group != .category(id) }
+        projects = projects.filter { $0.value.group != .category(id) }
     }
 
     /// Points what counted under `id` at `target`, for a merged category.
@@ -188,11 +207,12 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         for key in sites.keys where sites[key]?.group == .category(id) { sites[key]?.group = .category(target) }
         for key in domains.keys where domains[key]?.group == .category(id) { domains[key]?.group = .category(target) }
         for key in pages.keys where pages[key]?.group == .category(id) { pages[key]?.group = .category(target) }
+        for key in projects.keys where projects[key]?.group == .category(id) { projects[key]?.group = .category(target) }
     }
 
     // MARK: Saved form
 
-    private enum CodingKeys: String, CodingKey { case apps, sites, domains, pages }
+    private enum CodingKeys: String, CodingKey { case apps, sites, domains, pages, projects }
 
     init() {}
 
@@ -208,6 +228,7 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         // Absent in what older versions saved: those entries stay exact-host.
         domains = try entries(.domains)
         pages = try entries(.pages)
+        projects = try entries(.projects)
     }
 
     private struct Lossy: Decodable {

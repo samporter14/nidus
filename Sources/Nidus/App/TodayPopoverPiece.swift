@@ -111,6 +111,11 @@ struct TodayPopoverPiece: View {
                     .padding(.leading, 2)
                     .padding(.top, 2)
             }
+            if let allowance = overview?.allowance, overview?.state == .data {
+                CategoryTargetLine(progress: allowance)
+                    .padding(.leading, 2)
+                    .padding(.top, 2)
+            }
         }
     }
 

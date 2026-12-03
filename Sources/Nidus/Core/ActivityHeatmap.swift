@@ -45,12 +45,12 @@ struct ActivityHeatmap: Equatable, Sendable {
     init(stretches: [FocusActivitySegment], categorizer: ActivityCategorizer, calendar: Calendar = .current) {
         var groups: [String: String?] = [:]
         for stretch in stretches where stretch.end > stretch.start {
-            let key = stretch.appID + "\u{1}" + (stretch.url ?? stretch.site ?? "")
+            let key = stretch.categoryKey
             let group: String?
             if let known = groups[key] {
                 group = known
             } else {
-                group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url)
+                group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
                 groups[key] = .some(group)
             }
             Self.forEachHour(of: stretch, calendar: calendar) { slot, seconds in
@@ -187,7 +187,7 @@ struct ActivityDayDigest: Equatable, Sendable {
     init(stretches: [FocusActivitySegment], categorizer: ActivityCategorizer, calendar: Calendar = .current, truncated: Bool = false) {
         heatmap = ActivityHeatmap(stretches: stretches, categorizer: categorizer, calendar: calendar)
         for stretch in stretches where stretch.end > stretch.start {
-            let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url)
+            let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
                 ?? ActivityCategorizer.uncategorizedID
             var start = stretch.start
             while start < stretch.end {
