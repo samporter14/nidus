@@ -300,3 +300,21 @@ struct EndOfDayNoteTests {
         #expect(EndOfDayLines.work(summary).contains(" of "))
     }
 }
+
+@MainActor
+struct EndOfDayDraftTests {
+    /// Setting a field once must not recurse (an @Observable didSet that
+    /// writes back always did, and crashed on the first keystroke).
+    @Test func fieldsCutWithoutRecursing() {
+        let draft = EndOfDayDraft(day: "2026-12-03")
+        var edits = 0
+        draft.onEdit = { edits += 1 }
+        draft.step = "Rerun plate 4"
+        draft.highlight = "one\ntwo"
+        #expect(draft.step == "Rerun plate 4")
+        #expect(draft.highlight == "one two")
+        draft.step = String(repeating: "a", count: ResumeNote.textLimit + 20)
+        #expect(draft.step.count == ResumeNote.textLimit)
+        #expect(edits == 3)
+    }
+}

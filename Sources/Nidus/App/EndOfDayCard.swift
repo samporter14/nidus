@@ -111,10 +111,19 @@ extension NidusModel {
 @MainActor @Observable
 final class EndOfDayDraft {
     let day: String
-    var step = "" { didSet { step = String(step.prefix(ResumeNote.textLimit)); onEdit() } }
+    // Under @Observable, assigning a property inside its own didSet calls
+    // didSet again, so the cut text is only written back when it differs.
+    var step = "" {
+        didSet {
+            let kept = String(step.prefix(ResumeNote.textLimit))
+            if kept != step { step = kept; return }
+            onEdit()
+        }
+    }
     var highlight = "" {
         didSet {
-            highlight = String(highlight.components(separatedBy: .newlines).joined(separator: " ").prefix(ActivityDayLog.highlightLimit))
+            let kept = String(highlight.components(separatedBy: .newlines).joined(separator: " ").prefix(ActivityDayLog.highlightLimit))
+            if kept != highlight { highlight = kept; return }
             onEdit()
         }
     }
