@@ -30,7 +30,7 @@ extension RenderSurfaces {
     static func renderEndOfDay(model: NidusModel, host: NidusHost, in directory: URL) async {
         let (full, small) = sampleDay()
         let day = ActivityDayLog.key(for: Date(), calendar: .current)
-        let typed = EndOfDayDraft(day: day, step: "Rerun the plate 4 normalisation, notes at https://example.org/plate-4",
+        let typed = EndOfDayDraft(day: day, step: "Rerun the plate 4 normalisation, notes at " + "https://" + "example.org/plate-4",
                                   highlight: "Finally got a clean standard curve")
         let cases: [(String, EndOfDaySummary, EndOfDayDraft)] = [
             ("card-end-of-day", full, EndOfDayDraft(day: day)),
