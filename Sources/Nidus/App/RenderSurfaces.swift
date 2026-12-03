@@ -201,6 +201,7 @@ enum RenderSurfaces {
                 .background(Color(nsColor: .windowBackgroundColor)),
                 width: 640, height: 300, name: "settings-brick-off", in: directory)
             await renderAllowanceCard(model: model, host: host, in: directory)
+            await renderEndOfDay(model: model, host: host, in: directory)
             model.deactivate()
             NSApp.terminate(nil)
         }

@@ -30,6 +30,15 @@ Nidus Today, a small or medium widget, shows today's Work, distracting and other
 
 Get Today's Activity and How Much Work Today work the same split out when they are run, so they are always current.
 
+## End of day
+
+Once a day, at or after the time set under End of day in Activity's settings (5:30 PM, weekdays only, until you change it), one card adds up the day: the total (recorded time plus every labelled stretch away), Work against its daily target when it has one, the longest unbroken Work stretch with its times, time away by label, and the day's focus sessions. Two optional lines follow: Tomorrow's first step and a Highlight, each up to 160 characters.
+
+- **When.** Only with Track all day on, with at least 30 minutes recorded, and never while a session runs; it comes after the session ends. It is looked at when the day's record is saved and when a session ends, so it appears while the Mac is in use at that time, or on the first use after it, and not after midnight. A card that is already up makes it wait. It is never shown twice in a day, relaunch included, and it is recorded as shown only once it has appeared.
+- **The longest stretch** counts recorded Work only. Two Work stretches belong to one run when what lies between them, a gap or time in anything else, is a minute or less. Time away is never part of a run, so a longer break ends it.
+- **Save** keeps the first step as a note (goal "End of day") that heads the popover next morning. It is not a session and adds nothing to history. A web address in the text becomes the note's link. The highlight is written to that day's file and shown at the top of the day in Activity. **Done** keeps nothing.
+- **The card** takes the keyboard only when you click a field, stays while you type or the pointer is on it, and goes by itself after ten idle minutes.
+
 ## Tracking and access
 
 **Coding projects (0.7.1).** Xcode, Visual Studio Code (and Insiders, VSCodium), Cursor, Terminal and iTerm have their focused window's title read for the project alone: the Xcode project, the folder open in the editor, or the working directory a terminal's title shows. File names, shells, hosts and window sizes are dropped before anything is stored, the home folder is not a project, and nothing is read with **Keep page and window names** off. A project is one entry under Documents across all of those apps ("Project · Xcode, Terminal"), and each app's row expands into its projects. A project's row in Documents has **Count as** (0.7.2): the choice holds for that project in every coding app and beats the app's own category, so `nidus` can count as Work while Terminal as a whole stays Uncategorized. Without one, a project counts as its app does.

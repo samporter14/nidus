@@ -126,6 +126,7 @@ struct FocusActivityPage: View {
                     projectInsights
                     sessionList(rangeSessions)
                 }
+                EndOfDaySettingsSection(model: model)
                 NidusSettingsCard { ActivityTrackingControls(model: model) }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
