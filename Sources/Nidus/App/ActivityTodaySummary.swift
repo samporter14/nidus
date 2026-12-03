@@ -35,8 +35,10 @@ enum ActivityTodaySummary {
         var groupSeconds: [String?: TimeInterval] = [:]
         var seconds: [WidgetToday.Kind: TimeInterval] = [:]
         var runs: [Run] = []
-        runs.reserveCapacity(log.stretches.count)
-        for stretch in log.stretches where stretch.end > stretch.start {
+        // Labelled time away that counts somewhere is time in its category.
+        let counted = log.countedStretches(by: categorizer)
+        runs.reserveCapacity(counted.count)
+        for stretch in counted where stretch.end > stretch.start {
             let key = stretch.categoryKey
             let kind: WidgetToday.Kind
             let id: String?

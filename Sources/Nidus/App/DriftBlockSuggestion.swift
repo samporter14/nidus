@@ -130,8 +130,8 @@ extension NidusModel {
         let today = ActivityDayLog.key(for: now, calendar: calendar)
         let excluded = activityExcludedApps
         let signature = ActivityDigestSignature(version: controller?.historyVersion ?? 0, excluded: excluded, work: workGroup,
-                                                categories: categories, overrides: activityOverrides)
-        let categorizer = ActivityCategorizer(categories: categories, work: workGroup, overrides: activityOverrides)
+                                                categories: categories, overrides: activityOverrides, awayLabels: awayLabels)
+        let categorizer = activityCategorizer
         let live = recorder.isRecording ? recorder.today() : await recorder.store.load(days: [today]).first
         let digests = driftDigests
         let perDay = await digests.chains(days: keys, today: today, live: live?.hiding(excluded), signature: signature,

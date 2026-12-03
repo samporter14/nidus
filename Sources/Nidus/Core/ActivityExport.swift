@@ -37,6 +37,13 @@ enum ActivityExport {
                     seconds: end.timeIntervalSince(start))
             }
         }
+        // Labelled time away is a row of its own: app Away, the label as its
+        // title, never in focus.
+        for entry in logs.flatMap(\.awayEntries) where entry.seconds > 0 {
+            rows.append((entry.start, [ActivityDayLog.key(for: entry.start, calendar: calendar), formatter.string(from: entry.start),
+                                       formatter.string(from: entry.end), ActivityAway.appName, "", entry.labelName, "",
+                                       "false", "", "", String(entry.seconds)]))
+        }
         for session in sessions where !stretches.contains(where: { $0.end > session.start && $0.start < session.end }) {
             let details: [FocusActivity]
             if let activity = session.activity {

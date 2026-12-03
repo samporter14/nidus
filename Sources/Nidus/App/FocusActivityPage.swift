@@ -81,7 +81,7 @@ struct FocusActivityPage: View {
                                 start: interval.start, end: interval.end, projectID: projectID, focusOnly: focusOnly,
                                 excluded: model.activityExcludedApps, work: model.workGroup, categories: model.categories,
                                 overrides: model.activityOverrides, categoryFilter: categoryFilter,
-                                includeTimeline: period == .today)
+                                includeTimeline: period == .today, awayLabels: model.awayLabels)
     }
     /// The session running now, for the ribbon and focus-only views.
     private var liveFocus: ActivityRibbon.Focus? {
@@ -127,6 +127,7 @@ struct FocusActivityPage: View {
                     sessionList(rangeSessions)
                 }
                 EndOfDaySettingsSection(model: model)
+                NidusSettingsCard { AwaySettingsSection(model: model) }
                 NidusSettingsCard { ActivityTrackingControls(model: model) }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -441,7 +442,7 @@ struct FocusActivityPage: View {
         let interval = heatmapInterval
         return ActivityDigestRequest(signature: .init(version: model.controller?.historyVersion ?? 0, excluded: model.activityExcludedApps,
                                                       work: model.workGroup, categories: model.categories,
-                                                      overrides: model.activityOverrides),
+                                                      overrides: model.activityOverrides, awayLabels: model.awayLabels),
                                      dayVersion: model.controller?.activityDayVersion ?? 0,
                                      start: interval.start, end: interval.end, shownStart: requestedInterval.start,
                                      weekEnd: weekEnd)
@@ -579,7 +580,7 @@ struct FocusActivityPage: View {
         let written = recorder.isRecording ? recorder.today() : await recorder.store.load(days: [today]).first
         let excluded = request.signature.excluded
         let categorizer = ActivityCategorizer(categories: request.signature.categories, work: request.signature.work,
-                                              overrides: request.signature.overrides)
+                                              overrides: request.signature.overrides, awayLabels: request.signature.awayLabels)
         let digest = await digestCache.digest(grid: grid, week: week, chains: shownDays, today: today, live: written?.hiding(excluded),
                                               signature: request.signature, categorizer: categorizer, calendar: calendar) { missing in
             await recorder.store.load(days: missing).map { $0.hiding(excluded) }
@@ -887,7 +888,7 @@ struct FocusActivityPage: View {
             // keep a sorted copy of every stretch in it.
             scope = ActivityScope(logs: logs, sessions: inRange, narrowed: narrowed,
                                   live: ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: key.projectID) ? live : nil, includeTimeline: key.includeTimeline,
-                                  calendar: calendar)
+                                  awayFrom: key.categorizer, calendar: calendar)
         }
         let categorizer = key.categorizer
         // A filter on a category that has since been deleted is dropped.
@@ -945,9 +946,12 @@ struct ActivityCacheKey: Equatable {
     let categoryFilter: String?
     /// A single day: the scope keeps its stretches for the ribbon.
     var includeTimeline = true
+    /// Where labelled time away counts.
+    var awayLabels: [AwayLabel] = []
 
     /// What the scope is built from; the rest only changes how it's grouped.
     struct Scope: Equatable {
+        let awayLabels: [AwayLabel]
         let version: Int
         let dayVersion: Int
         let start: Date
@@ -958,7 +962,7 @@ struct ActivityCacheKey: Equatable {
         let includeTimeline: Bool
     }
     var scope: Scope {
-        Scope(version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
+        Scope(awayLabels: awayLabels, version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
               focusOnly: focusOnly, excluded: excluded, includeTimeline: includeTimeline)
     }
 
@@ -970,7 +974,7 @@ struct ActivityCacheKey: Equatable {
 
     /// The groups as the popover has them, "Count as" included.
     var categorizer: ActivityCategorizer {
-        ActivityCategorizer(categories: categories, work: work, overrides: overrides)
+        ActivityCategorizer(categories: categories, work: work, overrides: overrides, awayLabels: awayLabels)
     }
 }
 

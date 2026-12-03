@@ -158,6 +158,8 @@ struct ActivityDigestSignature: Equatable, Sendable {
     let work: FocusCategory
     let categories: [FocusCategory]
     let overrides: ActivityOverrides
+    /// Where labelled time away counts, so changing "Count as" reads back.
+    var awayLabels: [AwayLabel] = []
 }
 
 struct ActivityDigestRequest: Equatable, Sendable {
@@ -184,9 +186,13 @@ struct ActivityDayDigest: Equatable, Sendable {
     init() {}
 
     /// `truncated`: the day dropped its start, so it has no chains to read.
-    init(stretches: [FocusActivitySegment], categorizer: ActivityCategorizer, calendar: Calendar = .current, truncated: Bool = false) {
+    /// `away`: the day's labelled time away. It counts in `byDay` where its
+    /// label says, and breaks drift chains; the hour grid never sees it.
+    init(stretches: [FocusActivitySegment], away: [AwayEntry] = [], categorizer: ActivityCategorizer,
+         calendar: Calendar = .current, truncated: Bool = false) {
         heatmap = ActivityHeatmap(stretches: stretches, categorizer: categorizer, calendar: calendar)
-        for stretch in stretches where stretch.end > stretch.start {
+        let counted = away.filter { categorizer.counts(awayLabel: $0.labelID) }.map(ActivityAway.stretch(for:))
+        for stretch in stretches + counted where stretch.end > stretch.start {
             let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
                 ?? ActivityCategorizer.uncategorizedID
             var start = stretch.start
@@ -198,7 +204,7 @@ struct ActivityDayDigest: Equatable, Sendable {
             }
         }
         if !truncated {
-            ActivityDrift.chains(in: stretches, categorizer: categorizer).forEach { add($0) }
+            ActivityDrift.chains(in: stretches, categorizer: categorizer, away: away.map(\.interval)).forEach { add($0) }
         }
     }
 
@@ -240,7 +246,7 @@ actor ActivityDigestCache {
             guard signature == self.signature else { return ActivityDayDigest() }
             for key in missing { days[key] = ActivityDayDigest() }
             for log in logs where log.day != today {
-                days[log.day] = ActivityDayDigest(stretches: log.stretches, categorizer: categorizer, calendar: calendar,
+                days[log.day] = ActivityDayDigest(stretches: log.stretches, away: log.awayEntries, categorizer: categorizer, calendar: calendar,
                                                   truncated: log.truncated)
             }
         }
@@ -250,7 +256,7 @@ actor ActivityDigestCache {
             if let day = days[key] { result.add(day, grid: gridDays.contains(key), drift: driftDays.contains(key)) }
         }
         if let live, wanted.contains(today) {
-            result.add(ActivityDayDigest(stretches: live.stretches, categorizer: categorizer, calendar: calendar,
+            result.add(ActivityDayDigest(stretches: live.stretches, away: live.awayEntries, categorizer: categorizer, calendar: calendar,
                                          truncated: live.truncated),
                        grid: gridDays.contains(today), drift: driftDays.contains(today))
         }

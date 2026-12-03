@@ -82,7 +82,7 @@ extension NidusModel {
         guard log.day == day else { return }
         allowanceTask = Task { [weak self] in
             let due = await Task.detached(priority: .utility) {
-                AllowanceNudge.due(totals: categorizer.totals(of: log.stretches), categorizer: categorizer, shown: shown)
+                AllowanceNudge.due(totals: categorizer.totals(of: log.countedStretches(by: categorizer)), categorizer: categorizer, shown: shown)
             }.value
             guard let self else { return }
             allowanceTask = nil
