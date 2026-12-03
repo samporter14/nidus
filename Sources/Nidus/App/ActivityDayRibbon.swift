@@ -16,9 +16,18 @@ struct ActivityDayRibbon: View {
     /// The popover's small ribbon: a thin track, bars without names, one axis
     /// row, and no legend. Hover details come in the shared callout.
     var compact = false
+    /// The calendar's events over the ribbon. Never in the compact one.
+    var calendarBand: CalendarBandState = .hidden
+    /// Labelling time away by clicking the ribbon; nil where it isn't offered.
+    var awayActions: ActivityAwayActions?
 
     @State private var hovered: ActivityRibbon.Block?
     @State private var hoveredFocus: ActivityRibbon.Focus?
+    @State private var hoveredEvent: CalendarBandItem?
+    @State private var hoveredAway: ActivityRibbon.Away?
+    @State private var hoveredGap: DateInterval?
+    @State private var labelling: ActivityAwayTarget?
+    @State private var labellingX: CGFloat = 0
     @State private var pointer: CGPoint?
     @State private var width: CGFloat = 0
     @Environment(\.colorSchemeContrast) private var contrast
@@ -74,12 +83,13 @@ struct ActivityDayRibbon: View {
 
     private var fullBody: some View {
         VStack(alignment: .leading, spacing: 5) {
+            calendarStrip
             focusBars
             VStack(alignment: .leading, spacing: 5) {
                 track
                 axis
             }
-            .chartEmptyState(ribbon.blocks.isEmpty, Self.emptyMessage)
+            .chartEmptyState(ribbon.blocks.isEmpty && ribbon.away.isEmpty, Self.emptyMessage)
             legend
         }
         .coordinateSpace(name: Self.space)
@@ -101,6 +111,15 @@ struct ActivityDayRibbon: View {
 
     /// What the pointer is over, for the shared hover callout.
     private var callout: ActivityCallout? {
+        if let hoveredEvent { return ActivityCallout(title: CalendarBand.hoverText(hoveredEvent), rows: []) }
+        if let hoveredAway {
+            return ActivityCallout(title: hoveredAway.hoverText, rows: [],
+                                   footnote: awayActions == nil ? "Away from the Mac" : "Away from the Mac \u{00B7} click to change")
+        }
+        if let hoveredGap {
+            return ActivityCallout(title: ActivityCallout.timeRange(hoveredGap.start, hoveredGap.end, calendar: calendar), rows: [],
+                                   footnote: "Click to say where you were")
+        }
         if let hoveredFocus {
             return ActivityCallout(
                 title: ActivityCallout.timeRange(hoveredFocus.start, hoveredFocus.end, calendar: calendar),
@@ -124,6 +143,30 @@ struct ActivityDayRibbon: View {
         let times = block.start.formatted(date: .omitted, time: .shortened) + "–" + block.end.formatted(date: .omitted, time: .shortened)
         return ([times, block.name, block.detail].compactMap { $0 } + [ActivityDuration.string(block.seconds), block.absorbedNote].compactMap { $0 })
             .joined(separator: " · ")
+    }
+
+    /// The calendar band, or its one button before access was asked for.
+    @ViewBuilder
+    private var calendarStrip: some View {
+        switch calendarBand {
+        case .hidden:
+            EmptyView()
+        case .allow(let allow):
+            ActivityCalendarAllowButton(action: allow)
+        case .events(let items):
+            ActivityCalendarBandStrip(ribbon: ribbon, items: items, hover: { item, point in
+                hoveredEvent = item
+                if item != nil {
+                    hovered = nil
+                    hoveredFocus = nil
+                    hoveredAway = nil
+                    hoveredGap = nil
+                    pointer = point
+                } else if hoveredFocus == nil, hovered == nil {
+                    pointer = nil
+                }
+            }, space: Self.space)
+        }
     }
 
     private var focusBars: some View {
@@ -156,6 +199,9 @@ struct ActivityDayRibbon: View {
                     case .active(let point):
                         hoveredFocus = bar
                         hovered = nil
+                        hoveredEvent = nil
+                        hoveredAway = nil
+                        hoveredGap = nil
                         pointer = point
                     case .ended:
                         if hoveredFocus == bar { hoveredFocus = nil; pointer = nil }
@@ -186,9 +232,16 @@ struct ActivityDayRibbon: View {
                         context.fill(Path(rect), with: .color(ActivityInk.series(ribbon.tint(ofSeries: strip.series))))
                     }
                 }
+                for item in ribbon.away {
+                    let rect = frame(from: item.start, to: item.end, in: size)
+                    ActivityAwayHatch.draw(context, in: rect, color: ActivityInk.series(item.tint ?? ActivityTint.quiet))
+                }
                 if let hovered {
                     let rect = frame(of: hovered, in: size)
                     context.fill(Path(rect), with: .color(Solanum.ink.opacity(0.18)))
+                }
+                if let hoveredAway {
+                    context.fill(Path(frame(from: hoveredAway.start, to: hoveredAway.end, in: size)), with: .color(Solanum.ink.opacity(0.14)))
                 }
                 if contrast == .increased {
                     context.stroke(shape, with: .color(Solanum.edge(contrast)), lineWidth: 1)
@@ -199,12 +252,45 @@ struct ActivityDayRibbon: View {
                 switch phase {
                 case .active(let point):
                     let width = max(1, proxy.size.width)
+                    let fraction = Double(point.x / width)
                     hoveredFocus = nil
-                    hovered = ribbon.block(at: Double(point.x / width), reach: Double(hoverReach / width))
-                    pointer = hovered == nil ? nil : point
+                    hoveredEvent = nil
+                    hovered = ribbon.block(at: fraction, reach: Double(hoverReach / width))
+                    hoveredAway = hovered == nil ? ribbon.away(at: fraction, reach: Double(hoverReach / width)) : nil
+                    hoveredGap = hovered == nil && hoveredAway == nil ? awayActions?.gapAt(ribbon.date(at: fraction)) : nil
+                    pointer = hovered == nil && hoveredAway == nil && hoveredGap == nil ? nil : point
                 case .ended:
                     hovered = nil
+                    hoveredAway = nil
+                    hoveredGap = nil
                     pointer = nil
+                }
+            }
+            .onTapGesture { point in
+                guard let awayActions else { return }
+                let fraction = Double(point.x / max(1, proxy.size.width))
+                let found: ActivityAwayTarget?
+                if let item = ribbon.away(at: fraction, reach: 0) {
+                    found = ActivityAwayTarget(interval: item.interval, entryID: item.id, entryName: item.name)
+                } else if ribbon.block(at: fraction, reach: 0) == nil,
+                          let gap = awayActions.gapAt(ribbon.date(at: fraction)) {
+                    found = ActivityAwayTarget(interval: gap)
+                } else {
+                    found = nil
+                }
+                labellingX = point.x
+                labelling = found
+            }
+            .popover(item: $labelling, attachmentAnchor: .rect(.rect(CGRect(x: labellingX, y: 0, width: 1, height: trackHeight))),
+                     arrowEdge: .bottom) { target in
+                if let awayActions {
+                    ActivityAwayChips(target: target, labels: awayActions.labels, choose: { label in
+                        awayActions.label(target.interval, label)
+                        labelling = nil
+                    }, remove: {
+                        if let id = target.entryID { awayActions.remove(id) }
+                        labelling = nil
+                    })
                 }
             }
         }
@@ -215,13 +301,20 @@ struct ActivityDayRibbon: View {
             ForEach(ribbon.blocks) { block in
                 Rectangle().accessibilityLabel(Self.description(of: block))
             }
+            ForEach(ribbon.away) { item in
+                Rectangle().accessibilityLabel("Away, \(item.hoverText)")
+            }
         }
     }
 
     private func frame(of block: ActivityRibbon.Block, in size: CGSize) -> CGRect {
-        let x = size.width * ribbon.position(of: block.start)
-        let end = size.width * ribbon.position(of: block.end)
-        return CGRect(x: x, y: 0, width: max(1, end - x), height: size.height)
+        frame(from: block.start, to: block.end, in: size)
+    }
+
+    private func frame(from start: Date, to end: Date, in size: CGSize) -> CGRect {
+        let x = size.width * ribbon.position(of: start)
+        let right = size.width * ribbon.position(of: end)
+        return CGRect(x: x, y: 0, width: max(1, right - x), height: size.height)
     }
 
     private func frame(of strip: ActivityRibbon.Absorbed, in size: CGSize) -> CGRect {
@@ -250,6 +343,13 @@ struct ActivityDayRibbon: View {
             ForEach(Array(ribbon.series.enumerated()), id: \.element.id) { index, item in
                 ActivityLegend(color: ActivityInk.series(ribbon.tint(ofSeries: index)), title: "\(item.name)  \(ActivityDuration.string(item.seconds))")
                     .lineLimit(1)
+            }
+            if !ribbon.away.isEmpty {
+                HStack(spacing: 4) {
+                    ActivityAwaySwatch()
+                    Text("Time away").foregroundStyle(Solanum.inkMuted)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .font(.solanum(.caption))

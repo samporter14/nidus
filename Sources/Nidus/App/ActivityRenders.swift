@@ -195,6 +195,8 @@ extension RenderSurfaces {
                     name: "activity-projects-apps", in: directory)
         // Allowances and Count as on a project (0.7.2): after everything else.
         await renderAllowances(model: model, in: directory)
+        // The calendar band, time away on the ribbon and its list (0.8): fictional values only.
+        await renderCalendarActivity(model: model, in: directory)
     }
 }
 

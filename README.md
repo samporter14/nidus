@@ -446,11 +446,20 @@ short enough to read first.
   control it. Say OK, or websites in that browser won't be blocked. Settings
   → Blocking → Browsers shows where each one stands.
 - "Until next meeting" asks for Calendar access the first time you choose
-  it. Nidus reads your calendar on this Mac for the time of your next event,
-  and nothing else.
+  it. For that, Nidus reads your calendar on this Mac for the time of your
+  next event, and nothing else.
 - A schedule's "Check my calendar first" asks for the same access, only when
   you press Allow Calendar Access on that schedule's page. It reads the times
   of your events, not their titles.
+- Activity can show your day's events as a thin band above the timeline
+  ("Show calendar in Activity" in Settings, on by default). The first time,
+  the band is one small "Show your calendar here" button, and macOS asks for
+  Calendar access only when you press it. Event titles and calendar names are
+  read, off the main thread, for the day you are looking at, only while the
+  Activity page is open, and only so they can be drawn there and named on the
+  away card. They are never kept, logged, exported or put in a day file, and
+  are let go when the window closes or Calendar changes. "Show event titles"
+  turns even that off.
 - If you used Nidus as a droplet in Droppy, remove it there, so two copies
   don't block the same things twice.
 
