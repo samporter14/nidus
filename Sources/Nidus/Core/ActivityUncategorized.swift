@@ -42,13 +42,14 @@ struct ActivityUncategorizedItem: Identifiable, Equatable, Sendable {
         case .site(let host): return "site:" + host
         case .domain(let domain): return "domain:" + domain
         case .page(let page): return "page:" + page.rawValue
+        case .project(let name): return "project:" + name
         }
     }
 
     var isWebsite: Bool {
         switch subject {
         case .site, .domain, .page: return true
-        case .app: return false
+        case .app, .project: return false
         }
     }
 
@@ -68,16 +69,19 @@ enum ActivityUncategorized {
         var found: [ActivityOverrides.Subject: ActivityUncategorizedItem] = [:]
         // Many stretches share an app and page; each distinct one is judged once.
         var judged: [String: ActivityOverrides.Subject?] = [:]
-        let all: [(String, String, String?, String?, TimeInterval)] =
-            stretches.map { ($0.appID, $0.appName, $0.site, $0.url, $0.seconds) }
-            + rows.map { ($0.appID, $0.appName, $0.site, nil, $0.seconds) }
-        for (appID, appName, site, url, seconds) in all where seconds.isFinite && seconds > 0 {
-            let key = appID + "\u{1}" + (url ?? site ?? "")
+        let all: [(String, String, String?, String?, String?, TimeInterval)] =
+            stretches.map { ($0.appID, $0.appName, $0.site, $0.url, $0.title, $0.seconds) }
+            + rows.map { ($0.appID, $0.appName, $0.site, nil, $0.title, $0.seconds) }
+        for (appID, appName, site, url, title, seconds) in all where seconds.isFinite && seconds > 0 {
+            // A coding project counted somewhere is not offered with its app.
+            let project = ActivityOverrides.project(appID: appID, title: title)
+            let key = appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (project ?? "")
             let subject: ActivityOverrides.Subject?
             if let known = judged[key] {
                 subject = known
             } else {
-                subject = sortable(appID: appID, site: site, url: url, using: categorizer, overrides: overrides)
+                subject = sortable(appID: appID, site: site, url: url, project: project,
+                                   using: categorizer, overrides: overrides)
                 judged[key] = .some(subject)
             }
             guard let subject else { continue }
@@ -86,6 +90,7 @@ enum ActivityUncategorized {
                 switch subject {
                 case .site(let host): name = host
                 case .page(let page): name = page.title
+                case .project(let project): name = project
                 case .app, .domain: name = appName.isEmpty ? appID : appName
                 }
                 var domain: String?
@@ -103,10 +108,12 @@ enum ActivityUncategorized {
     /// The subject to offer for one stretch, or nil when it counts somewhere
     /// already, or has an override. A browser with no website is offered as
     /// its bucket of pages, never as the browser app.
-    private static func sortable(appID: String, site: String?, url: String?,
+    private static func sortable(appID: String, site: String?, url: String?, project: String? = nil,
                                  using categorizer: ActivityCategorizer,
                                  overrides: ActivityOverrides) -> ActivityOverrides.Subject? {
-        guard categorizer.category(appID: appID, site: site, url: url) == nil else { return nil }
+        guard categorizer.category(appID: appID, site: site, url: url, title: project) == nil else { return nil }
+        // A project left Uncategorized on purpose isn't offered as its app.
+        if let project, overrides.projects[project] != nil { return nil }
         if let page = ActivityOverrides.browserPage(appID: appID, site: site, url: url) {
             // A choice made for the browser app itself is respected too.
             return overrides.pages[page.rawValue] == nil && overrides.apps[appID] == nil ? .page(page) : nil
@@ -118,7 +125,7 @@ enum ActivityUncategorized {
         case .site(let host):
             if overrides.sites[host] != nil { return nil }
             if let domain = ActivityDomain.registrable(of: host), overrides.domains[domain] != nil { return nil }
-        case .domain, .page:
+        case .domain, .page, .project:
             return nil
         }
         return subject

@@ -113,6 +113,9 @@ private struct ActivitySortRow: View {
         case .page(let page):
             model.countActivity(subject: subject, name: page.title, as: group)
             return
+        case .project(let name):
+            model.countActivity(subject: subject, name: name, as: group)
+            return
         case .app, .site:
             break
         }

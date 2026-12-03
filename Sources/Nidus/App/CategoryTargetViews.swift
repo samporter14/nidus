@@ -6,6 +6,8 @@
 //  and the popover's Today piece draw it: the words ("Work 2 hr 40 min of
 //  4 hr") over a thin track filled in the category's own colour. Never clay:
 //  clay means focus. Nothing moves, so Reduce Motion has nothing to turn off.
+//  An allowance is drawn the same way; a used-up one wears an hourglass where
+//  a met target wears a check, and its words say "allowed".
 //
 
 import SwiftUI
@@ -16,7 +18,7 @@ struct CategoryTargetList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Daily targets")
+            Text(Self.title(for: rows))
                 .font(.solanum(.caption, weight: .medium))
                 .foregroundStyle(Solanum.inkMuted)
             ForEach(rows) { row in
@@ -25,6 +27,17 @@ struct CategoryTargetList: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    /// "Daily targets", "Daily allowances", or both.
+    static func title(for rows: [CategoryTargetProgress]) -> String {
+        let allowances = rows.contains(where: \.isAllowance)
+        let targets = rows.contains { !$0.isAllowance }
+        switch (targets, allowances) {
+        case (true, true): return "Daily targets and allowances"
+        case (false, true): return "Daily allowances"
+        default: return "Daily targets"
+        }
     }
 }
 
@@ -46,7 +59,7 @@ struct CategoryTargetRow: View {
                     .truncationMode(.middle)
                 Spacer(minLength: 8)
                 if progress.isMet {
-                    Image(systemName: "checkmark")
+                    Image(systemName: progress.isAllowance ? "hourglass.bottomhalf.filled" : "checkmark")
                         .font(.solanum(.caption, weight: .semibold))
                         .foregroundStyle(Solanum.inkMuted)
                         .accessibilityHidden(true)

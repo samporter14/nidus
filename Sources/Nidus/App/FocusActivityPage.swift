@@ -292,7 +292,7 @@ struct FocusActivityPage: View {
         }
     }
 
-    /// Daily targets for the range shown: the day's own time, or the average
+    /// Daily targets and allowances for the range shown: the day's own time, or the average
     /// over the days of a week or month that have any tracked time. Not for a
     /// view cut to focus or a project, whose totals are narrower than a day.
     private func targetRows(allDay: Bool) -> [CategoryTargetProgress] {
@@ -300,6 +300,7 @@ struct FocusActivityPage: View {
         let days = period == .today ? 1 : CategoryTarget.trackedDays(displayedScope.totals.trackedDays, in: requestedInterval,
                                                                      now: effectiveNow, calendar: calendar)
         return CategoryTargetProgress.rows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
+            + CategoryTargetProgress.allowanceRows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
     }
 
     private func dayRibbon(_ scope: ActivityScope, sessions: [SessionEntry]) -> some View {
@@ -1221,9 +1222,14 @@ struct ActivityTotals {
     /// A document is its app's, site's and title's; a coding project is its
     /// name alone, whichever coding app it was open in.
     static func documentKey(appID: String, site: String?, title: String) -> String {
-        if ActivityProjectTitle.isProjectApp(appID) { return "project\u{1F}\(title)" }
+        if ActivityProjectTitle.isProjectApp(appID) { return projectKeyPrefix + title }
         return "\(appID)\u{1F}\(site ?? "")\u{1F}\(title)"
     }
+
+    static let projectKeyPrefix = "project\u{1F}"
+
+    /// Whether a document row is a coding project.
+    static func isProjectKey(_ key: String) -> Bool { key.hasPrefix(projectKeyPrefix) }
 
     /// Gives sites and documents the last address each was seen at, from
     /// stretches in time order.

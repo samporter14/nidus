@@ -37,7 +37,7 @@ enum ActivityTodaySummary {
         var runs: [Run] = []
         runs.reserveCapacity(log.stretches.count)
         for stretch in log.stretches where stretch.end > stretch.start {
-            let key = stretch.appID + "\u{1}" + (stretch.url ?? stretch.site ?? "")
+            let key = stretch.categoryKey
             let kind: WidgetToday.Kind
             let id: String?
             if let known = kinds[key], let knownGroup = groups[key] {
@@ -45,7 +45,7 @@ enum ActivityTodaySummary {
                 id = knownGroup
             } else {
                 // Neutral time folds into "other", so the widget's JSON is unchanged.
-                let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url)
+                let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
                 id = group
                 groups[key] = .some(group)
                 switch categorizer.role(forGroup: group) {

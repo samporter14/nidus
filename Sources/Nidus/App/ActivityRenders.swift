@@ -193,6 +193,8 @@ extension RenderSurfaces {
                     name: "activity-projects", in: directory)
         await shoot(FocusActivityPage(model: model, initialListKind: .apps), width: 640, height: 2900,
                     name: "activity-projects-apps", in: directory)
+        // Allowances and Count as on a project (0.7.2): after everything else.
+        await renderAllowances(model: model, in: directory)
     }
 }
 
@@ -298,5 +300,6 @@ extension RenderSurfaces {
         model.runHarnessScenario("break")
         await shoot(popover(), width: 440, name: "break", in: directory)
         await renderCategoryTargetPopover(model: model, in: directory)
+        await renderAllowancePopover(model: model, in: directory)
     }
 }
