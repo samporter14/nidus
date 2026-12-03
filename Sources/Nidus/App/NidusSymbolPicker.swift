@@ -150,6 +150,8 @@ enum NidusSymbolCatalog {
 /// A compact preview rather than an always-mounted grid on every form.
 struct NidusSymbolPicker: View {
     @Binding var selection: String
+    /// The symbol alone, for a row that has no room for the words.
+    var compact = false
     @State private var isPresented = false
 
     var body: some View {
@@ -160,7 +162,7 @@ struct NidusSymbolPicker: View {
                     .foregroundStyle(Solanum.clayText)
                     .frame(width: 22, height: 22)
                     .accessibilityHidden(true)
-                Text("Choose symbol…")
+                if !compact { Text("Choose symbol…") }
             }
         }
         .buttonStyle(.bordered)

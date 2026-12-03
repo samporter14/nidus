@@ -144,16 +144,33 @@ struct AwayCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func chip(_ label: AwayLabel) -> some View {
-        let button = Button { choose(label) } label: {
-            Label(label.name, systemImage: label.symbol)
-                .lineLimit(1)
+    private func chip(_ label: AwayLabel) -> some View {
+        Button { choose(label) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: label.symbol).font(.system(size: 11, weight: .medium)).accessibilityHidden(true)
+                Text(verbatim: label.name).lineLimit(1)
+            }
         }
-        .controlSize(.small)
-        if highlightMeeting, label.isMeeting {
-            button.buttonStyle(.borderedProminent).tint(ActivityInk.clay)
-        } else {
-            button.buttonStyle(.bordered)
-        }
+        .buttonStyle(AwayChipStyle(prominent: highlightMeeting && label.isMeeting))
+        .accessibilityLabel(label.name)
+    }
+}
+
+/// A label chip: a hairline capsule, or a clay one (ink text) for the
+/// meeting the calendar suggests. Drawn by hand so it reads the same on
+/// glass and in renders.
+struct AwayChipStyle: ButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.solanum(.label, weight: .medium))
+            .foregroundStyle(prominent ? Solanum.onClay : AdaptiveColors.surfacePrimaryText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(prominent ? Solanum.clay : Color.primary.opacity(0.06)))
+            .overlay(Capsule().strokeBorder(prominent ? Color.clear : Color.primary.opacity(0.18), lineWidth: 0.5))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(Capsule())
     }
 }

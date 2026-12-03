@@ -42,7 +42,13 @@ enum AwayChoices {
 
 struct AwaySettingsSection: View {
     @ObservedObject var model: NidusModel
-    @State private var expanded = false
+    @State private var expanded: Bool
+
+    /// `expanded` opens the section at once (renders).
+    init(model: NidusModel, expanded: Bool = false) {
+        self.model = model
+        _expanded = State(initialValue: expanded)
+    }
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
@@ -88,9 +94,10 @@ struct AwaySettingsSection: View {
 
     private func row(_ label: AwayLabel) -> some View {
         HStack(spacing: 8) {
-            NidusSymbolPicker(selection: edit(label.id, \.symbol))
-                .labelStyle(.iconOnly)
+            NidusSymbolPicker(selection: edit(label.id, \.symbol), compact: true)
             TextField("Name", text: nameBinding(label.id))
+                .labelsHidden()
+                .multilineTextAlignment(.leading)
                 .textFieldStyle(.roundedBorder)
                 .frame(minWidth: 90)
             Picker("Count as", selection: edit(label.id, \.countAs)) {
