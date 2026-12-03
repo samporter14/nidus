@@ -28,6 +28,8 @@ struct CalendarEvent: Equatable, Sendable {
     var isCancelled = false
     /// Marked Free (transparent): it does not take your time.
     var isFree = false
+    /// The calendar it is on, for a hover. Empty unless titles were read.
+    var calendarName = ""
 
     /// Whether it takes your time, for a schedule's check: timed, not
     /// declined, not cancelled, not marked Free. Accepted, tentative, not yet
@@ -138,7 +140,7 @@ final class EventKitCalendarSource: CalendarSource {
 
     /// The only place an EKEvent is read. Thin on purpose: every rule about
     /// which events count is on `CalendarEvent`, where it is tested.
-    private static func event(from event: EKEvent, includingTitle: Bool) -> CalendarEvent {
+    nonisolated private static func event(from event: EKEvent, includingTitle: Bool) -> CalendarEvent {
         CalendarEvent(
             title: includingTitle ? event.title ?? "" : "",
             start: event.startDate,
@@ -148,8 +150,22 @@ final class EventKitCalendarSource: CalendarSource {
             // not yet answered and your own all count.
             isDeclined: event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false,
             isCancelled: event.status == .canceled,
-            isFree: event.availability == .free
+            isFree: event.availability == .free,
+            calendarName: includingTitle ? event.calendar?.title ?? "" : ""
         )
+    }
+
+    /// One day's events, read off the main thread with a store of its own.
+    /// Empty without access. Nothing read here is stored or logged.
+    nonisolated static func readDay(_ day: DateInterval, includingTitles: Bool) async -> [CalendarEvent] {
+        let demo = await MainActor.run { Demo.isActive }
+        guard !demo else { return [] }
+        return await Task.detached(priority: .utility) {
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+            let store = EKEventStore()
+            let predicate = store.predicateForEvents(withStart: day.start, end: day.end, calendars: nil)
+            return store.events(matching: predicate).map { Self.event(from: $0, includingTitle: includingTitles) }
+        }.value
     }
 }
 

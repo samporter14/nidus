@@ -85,8 +85,11 @@ struct ActivityCategorizer: Sendable {
     /// Work first, then the categories in order.
     private let groups: [Group]
     private let overrides: ActivityOverrides
+    /// Away labels' "Count as", by label id: a group id, or nil for none.
+    private let awayCounts: [String: String]
 
-    init(categories: [FocusCategory], work: FocusCategory, overrides: ActivityOverrides = ActivityOverrides()) {
+    init(categories: [FocusCategory], work: FocusCategory, overrides: ActivityOverrides = ActivityOverrides(),
+         awayLabels: [AwayLabel] = []) {
         var work = work
         work.id = Self.workID
         let others = categories.filter { $0.id != Self.workID }
@@ -97,6 +100,9 @@ struct ActivityCategorizer: Sendable {
             return group
         }
         self.overrides = overrides
+        var counts: [String: String] = [:]
+        for label in awayLabels { if let target = label.countAs { counts[label.id] = target } }
+        awayCounts = counts
     }
 
     // MARK: One stretch
@@ -122,6 +128,11 @@ struct ActivityCategorizer: Sendable {
     /// category is gone is skipped, as if it were not there. An override to
     /// Uncategorized is a hit: it beats a list that holds the item.
     func category(appID: String, site: String?, url: String? = nil, title: String? = nil) -> String? {
+        // Labelled time away counts where its label says, and nowhere else.
+        if let labelID = ActivityAway.labelID(fromAppID: appID) {
+            guard let target = awayCounts[labelID] else { return nil }
+            return target == Self.workID || groups.contains(where: { $0.id == target }) ? target : nil
+        }
         let address = Self.address(site: site, url: url)
         if let address, let host = ActivityDomain.site(from: address) {
             if let hit = resolve(overrides.sites[host]) { return hit }
@@ -143,6 +154,11 @@ struct ActivityCategorizer: Sendable {
         }
         if let hit = resolve(overrides.apps[appID]) { return hit }
         return groups.first { $0.apps.contains(appID) }?.id
+    }
+
+    /// Whether time away under this label counts in a group that exists.
+    func counts(awayLabel id: String) -> Bool {
+        category(appID: ActivityAway.appPrefix + id, site: nil) != nil
     }
 
     /// What time in a group means: the Work group and any category set to work

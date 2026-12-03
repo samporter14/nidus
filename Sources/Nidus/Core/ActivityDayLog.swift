@@ -36,11 +36,17 @@ struct ActivityDayLog: Codable, Equatable, Sendable {
     /// still tell it apart from time that never was. nil in a day from before
     /// this was kept: such a day can't say what it dropped.
     var evicted: [DateInterval]?
+    /// Labelled time away from the Mac (ActivityAway). nil in older files.
+    var away: [AwayEntry]?
+    /// The day's one-line highlight, from the end-of-day card.
+    var highlight: String?
 
     init(day: String) { self.day = day }
 
     var seconds: TimeInterval { totals.reduce(0) { $0 + max(0, $1.seconds) } }
-    var isEmpty: Bool { totals.isEmpty && stretches.isEmpty }
+    var isEmpty: Bool { totals.isEmpty && stretches.isEmpty && (away ?? []).isEmpty && highlight == nil }
+    /// No recorded time, whatever else the day holds.
+    var hasNoRecordedTime: Bool { totals.isEmpty && stretches.isEmpty }
     var hasTitles: Bool { ActivityRedaction.hasTitles(totals, stretches) }
     /// Every counted moment is accounted for by `recordedIntervals`.
     var knowsCoverage: Bool { !truncated || evicted != nil }
@@ -208,6 +214,10 @@ struct ActivityDayLog: Codable, Equatable, Sendable {
             return stretch
         }
         log.labelServices()
+        let entries = (away ?? []).filter { $0.end > $0.start && $0.start.timeIntervalSinceReferenceDate.isFinite
+            && $0.end.timeIntervalSinceReferenceDate.isFinite }
+        log.away = entries.isEmpty ? nil : entries.sorted { $0.start < $1.start }
+        log.highlight = Self.keptHighlight(highlight)
         return log
     }
 

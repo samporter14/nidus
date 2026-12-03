@@ -149,6 +149,8 @@ final class NidusModel: NSObject, ObservableObject {
         controller.onSnoozeEnding = { [weak self] item, end in self?.presentSnoozeEndingHUD(for: item, at: end) }
         controller.onBreakEnding = { [weak self] end, plan in self?.presentBreakEndingHUD(at: end, next: plan) }
         controller.onWorkspaceOpened = { [weak self] report, plan in self?.workspaceDidOpen(report, for: plan) }
+        // Back at the Mac after time away: maybe ask what it was (AwayPrompt).
+        controller.activityRecorder.onReturn = { [weak self] gap in self?.awayGapEnded(gap) }
         // A demo or a render opens no app, file, page or Shortcut on this Mac.
         if Demo.isActive {
             controller.opener = NullWorkspaceOpener()
@@ -806,7 +808,7 @@ extension NidusModel {
 
     /// The categorizer for the groups and overrides as they are now.
     var activityCategorizer: ActivityCategorizer {
-        ActivityCategorizer(categories: categories, work: workGroup, overrides: activityOverrides)
+        ActivityCategorizer(categories: categories, work: workGroup, overrides: activityOverrides, awayLabels: awayLabels)
     }
 
     /// Where an app, website or coding project counts now. Pass the page's
