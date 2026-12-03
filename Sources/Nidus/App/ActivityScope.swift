@@ -30,8 +30,12 @@ struct ActivityScope {
     /// running now) counts, cut to their start and end. `includeTimeline:
     /// false` skips sorting and keeping `stretches`, which only the one-day
     /// ribbon draws; totals, addresses and categories are the same either way.
+    /// `awayFrom`: the categories, so that labelled time away that counts
+    /// somewhere is added to what categories are counted from, and nowhere
+    /// else (not the lists, the totals or the timeline). Not for a narrowed
+    /// scope, which is only time in sessions.
     init(logs: [ActivityDayLog], sessions: [SessionEntry], narrowed: Bool = false, live: DateInterval? = nil,
-         includeTimeline: Bool = true, calendar: Calendar = .current) {
+         includeTimeline: Bool = true, awayFrom categorizer: ActivityCategorizer? = nil, calendar: Calendar = .current) {
         let days = logs.filter { !$0.isEmpty }
         hasDailyRecords = !days.isEmpty
         var ranges = sessions.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
@@ -53,6 +57,9 @@ struct ActivityScope {
                 kept += log.stretches
                 rows += log.totals.map { (day, $0) }
                 if log.truncated { unsegmented += log.totals.map { (day, $0) } } else { exact += log.stretches }
+                if let categorizer {
+                    exact += log.awayEntries.filter { categorizer.counts(awayLabel: $0.labelID) }.map(ActivityAway.stretch(for:))
+                }
             }
         }
         let recorded = sessions.isEmpty ? nil : ActivityCoverage(intervals: days.lazy.flatMap(\.recordedIntervals))
@@ -113,7 +120,7 @@ struct ActivityScope {
             seen[key] = id
             return id
         }
-        let stretches = categoryStretches.filter { $0.seconds > 0 && group(appID: $0.appID, site: $0.site, url: $0.url, title: $0.title) == groupID }
+        let stretches = categoryStretches.filter { $0.seconds > 0 && !ActivityAway.isAway(appID: $0.appID) && group(appID: $0.appID, site: $0.site, url: $0.url, title: $0.title) == groupID }
         var rows: [(day: Date, row: FocusActivity)] = stretches.map { stretch in
             (calendar.startOfDay(for: stretch.start),
              FocusActivity(appID: stretch.appID, appName: stretch.appName, site: stretch.site, title: stretch.title,

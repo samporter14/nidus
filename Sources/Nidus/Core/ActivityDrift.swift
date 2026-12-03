@@ -87,8 +87,10 @@ enum ActivityDrift {
             groups.merge(run.groups, uniquingKeysWith: +)
         }
 
-        func follows(_ run: Run, within gap: TimeInterval) -> Bool {
-            continuity == run.continuity && start.timeIntervalSince(run.end) <= gap
+        func follows(_ run: Run, within gap: TimeInterval, away: [DateInterval]) -> Bool {
+            guard continuity == run.continuity, start.timeIntervalSince(run.end) <= gap else { return false }
+            // Time away between the two ends it.
+            return !away.contains { $0.end > run.end && $0.start < start }
         }
     }
 
@@ -98,12 +100,15 @@ enum ActivityDrift {
 
     /// One day's chains, in time order. A day whose start was dropped can't
     /// say what came before what, so the caller leaves it out.
-    static func chains(in stretches: [FocusActivitySegment], categorizer: ActivityCategorizer) -> [ActivityDriftChain] {
+    /// `away`: time away from the Mac that was labelled. Attention that left
+    /// the Mac and came back is not a slide, so a run never carries across it.
+    static func chains(in stretches: [FocusActivitySegment], categorizer: ActivityCategorizer,
+                       away: [DateInterval] = []) -> [ActivityDriftChain] {
         var chains: [ActivityDriftChain] = []
-        let found = runs(in: stretches, categorizer: categorizer)
+        let found = runs(in: stretches, categorizer: categorizer, away: away)
         for (origin, run) in zip(found, found.dropFirst())
         where run.distracting && !origin.distracting && origin.seconds >= shortest && run.seconds >= shortest
-            && run.follows(origin, within: reach) {
+            && run.follows(origin, within: reach, away: away) {
             guard let from = top(origin.labels), let to = top(run.labels) else { continue }
             chains.append(ActivityDriftChain(origin: from, target: to, targetAppID: run.appIDs[to], groups: run.groups,
                                              fromWork: categorizer.role(forGroup: top(origin.groups)) == .work, seconds: run.seconds))
@@ -111,7 +116,8 @@ enum ActivityDrift {
         return chains
     }
 
-    private static func runs(in stretches: [FocusActivitySegment], categorizer: ActivityCategorizer) -> [Run] {
+    private static func runs(in stretches: [FocusActivitySegment], categorizer: ActivityCategorizer,
+                             away: [DateInterval]) -> [Run] {
         var groups: [String: String?] = [:]
         var runs: [Run] = []
         for stretch in stretches.filter({ $0.end > $0.start }).sorted(by: { $0.start < $1.start }) {
@@ -125,7 +131,7 @@ enum ActivityDrift {
             }
             let distracting = categorizer.isDistracting(group: group)
             let next = Run(stretch, group: group, distracting: distracting)
-            if let last = runs.last, last.distracting == distracting, next.follows(last, within: join) {
+            if let last = runs.last, last.distracting == distracting, next.follows(last, within: join, away: away) {
                 runs[runs.count - 1].add(stretch, group: group)
             } else {
                 runs.append(next)
@@ -136,7 +142,7 @@ enum ActivityDrift {
             if run.distracting, joined.count >= 2 {
                 let before = joined[joined.count - 2], middle = joined[joined.count - 1]
                 if before.distracting, !middle.distracting, middle.seconds < interruption,
-                   middle.follows(before, within: join), run.follows(middle, within: join) {
+                   middle.follows(before, within: join, away: away), run.follows(middle, within: join, away: away) {
                     joined.removeLast()
                     joined[joined.count - 1].add(run)
                     continue

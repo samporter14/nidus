@@ -24,6 +24,22 @@ New recaps show observed intervals, known document switches, context switches, a
 - **Drift.** The top five chains in the shown range: three minutes or more on something, then, within two minutes and with nothing breaking the record between them, three minutes or more in a distracting category, as "Chrome → x.com, 3 times, 25 min". A chain out of Work comes first; one out of Uncategorized time still counts. A chain stays inside one day's file, and a day that dropped its start has none. Session recaps leave chains out: distractions are blocked there.
 - **Inside an app.** In the Apps list, a row with anything named inside it opens in place: a browser to its sites and their pages, a document app to its files.
 
+## Time away
+
+Time away from the Mac can be given a name: Bench, Meeting, Seminar, Lunch, or labels of your own (up to 12, under Settings → Activity → Time away). A label has a name, a symbol and a "Count as": Work, one of your categories, or none. Bench, Meeting and Seminar count as Work; Lunch counts nowhere.
+
+**The card.** When you come back after a gap of 15 minutes or more (Off, 10, 15, 30 or 60 minutes under "Ask about time away"), a card at the top of the screen says "Away 47 min · 10:12–10:59 AM" and asks what it was, with your labels as buttons (the first six) and Skip. It only asks when the gap began between 7 AM and 8 PM (editable, and it can run across midnight) and with Track all day on. It waits out a strict session and asks afterwards, if the gap ended less than four hours ago. One card per gap: a newer gap replaces one nobody answered, another card on screen makes it wait, and it goes by itself after 90 seconds, which is Skip. The gap is where counting stopped (the last input) to where you came back.
+
+**The calendar.** With Calendar access allowed, an event that covered at least half the gap (not all-day, not declined or cancelled) is named on the card ("During: Lab meeting") and Meeting comes first. The title is read to be shown and goes with the card: it is never kept in the day's file, a log or an export. With event titles turned off, the card names nothing but still puts Meeting first.
+
+**What it is, in the file.** An entry (start, end, label id and the label's name at the time) is kept in the day's file in its own list, `away`. It is not a stretch: it is in no Apps, Websites or Documents list, never merged with a stretch, not at-the-Mac time, not focus time and not in a session's recap. It never overlaps recorded time (a label only fills the empty time around the stretches, and the one still open), a new label replaces the old where they meet, and a gap across midnight is split between the two days. An entry keeps its name if its label is later renamed or deleted, and then counts nowhere. Entries are covered by retention, Clear history and pruning like the rest of the day. Older files have no `away` and read as none.
+
+**Where it counts.** Wherever category time counts: the day by category ribbon, Week at a glance and Trends, daily targets and allowances (and the allowance card), the popover's Today and Work lines, the Nidus Today widget and Get Today's Activity / How Much Work Today. The counting reads the stretches plus one stand-in per entry whose label counts somewhere (`ActivityDayLog.countedStretches`), and only the places that count categories do. A change to a label's Count as reaches past days at once, since nothing is stored with the entry but the label.
+
+**Drift.** An entry between two stretches ends a drift chain: leaving the Mac and coming back is not a slide.
+
+**Export.** Export activity adds a row for each entry: app `Away`, the label as the title, in_focus `false`, and the seconds. The columns are the same.
+
 ## Widget and Shortcuts
 
 Nidus Today, a small or medium widget, shows today's Work, distracting and other time, split as Hour by hour splits it. The medium size adds the day as a ribbon of at most 24 bands. Each stretch is classified before anything is merged, so the bands are of those three kinds, and the totals are counted from the stretches rather than the bands. Excluded apps stay out. `widget.json` gets the summary when a save lands, at most every 15 minutes, at once for a new day, a cleared record or a newly excluded app, and only if it changed; that reloads this widget alone. It holds seconds and times of day, never a name. Past midnight the widget shows nothing until the new day has something to show.
