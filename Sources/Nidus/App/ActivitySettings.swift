@@ -219,6 +219,7 @@ struct ActivityTrackingControls: View {
                     Toggle("Keep page and window names", isOn: model.binding(\.activityNamesEnabled))
                     Text("Page, window and document names are kept, with page addresses for reopening (never their query or fragment). Off: websites are kept as domains only. Everything stays on this Mac.")
                         .font(.caption).foregroundStyle(.secondary)
+                    CalendarActivitySettingsSection(model: model)
                     Divider()
                     HStack {
                         Label(accessibilityGranted ? "Window access is on" : "Window names need access",

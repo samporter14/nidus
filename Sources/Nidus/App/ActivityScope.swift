@@ -25,6 +25,10 @@ struct ActivityScope {
     /// they hold each second once.
     private(set) var categoryStretches: [FocusActivitySegment] = []
     private(set) var categoryRows: [(day: Date, row: FocusActivity)] = []
+    /// Labelled time away in the range, in time order. Not stretches: never
+    /// in `stretches` or the ranked lists. Empty for a view cut to focus
+    /// sessions or a project, since away time is neither.
+    private(set) var awayEntries: [AwayEntry] = []
 
     /// `narrowed`: only time inside these sessions (and `live`, the session
     /// running now) counts, cut to their start and end. `includeTimeline:
@@ -55,6 +59,7 @@ struct ActivityScope {
                 rows += slicedDay.totals.map { (day, $0) }
             } else {
                 kept += log.stretches
+                awayEntries += log.awayEntries
                 rows += log.totals.map { (day, $0) }
                 if log.truncated { unsegmented += log.totals.map { (day, $0) } } else { exact += log.stretches }
                 if let categorizer {
@@ -93,6 +98,7 @@ struct ActivityScope {
             }
         }
         categoryStretches = exact.sorted { $0.start < $1.start }
+        awayEntries.sort { $0.start < $1.start }
         categoryRows = unsegmented
         hasStretches = !kept.isEmpty
         stretches = includeTimeline ? kept.sorted { $0.start < $1.start } : []
@@ -184,6 +190,26 @@ struct ActivityRibbon {
         let name: String
     }
 
+    /// Labelled time away, drawn over the empty track in a hatched style.
+    /// Not a block: it is in no list and never merged with one.
+    struct Away: Identifiable, Equatable {
+        let id: String
+        let start: Date
+        let end: Date
+        let name: String
+        /// The tint of the category the label counts under. nil: no category
+        /// (the label counts nowhere, it was deleted, or the ribbon is colored by app).
+        let tint: Int?
+        var seconds: TimeInterval { max(0, end.timeIntervalSince(start)) }
+        var interval: DateInterval { DateInterval(start: start, end: max(start, end)) }
+
+        /// "Bench · 47m · 10:12–10:59 AM", for a hover and for VoiceOver.
+        var hoverText: String {
+            let times = start.formatted(date: .omitted, time: .shortened) + "–" + end.formatted(date: .omitted, time: .shortened)
+            return [name, ActivityDuration.string(seconds), times].joined(separator: " \u{00B7} ")
+        }
+    }
+
     /// What blocks are colored by.
     enum Coloring {
         case app
@@ -197,18 +223,21 @@ struct ActivityRibbon {
     var span: DateInterval
     var blocks: [Block]
     var focus: [Focus]
+    /// Labelled time away, in time order.
+    private(set) var away: [Away] = []
     var series: [ActivityRank]
     /// A tint for each entry of `series`, Other included. A category or an app
     /// keeps its tint from day to day, whatever its rank.
     private var tints: [Int] = []
-    var isEmpty: Bool { blocks.isEmpty && focus.isEmpty }
+    var isEmpty: Bool { blocks.isEmpty && focus.isEmpty && away.isEmpty }
 
     func tint(ofSeries index: Int) -> Int {
         tints.indices.contains(index) ? tints[index] : ActivityTint.quiet
     }
 
     init(stretches: [FocusActivitySegment], sessions: [SessionEntry], live: Focus? = nil, day: DateInterval, now: Date,
-         colorBy: Coloring = .app, calendar: Calendar = .current) {
+         colorBy: Coloring = .app, calendar: Calendar = .current,
+         away entries: [AwayEntry] = [], awayLabels: [AwayLabel] = []) {
         // A series is an app, or a group. A page is read once per address.
         var groupOf: [String: String] = [:]
         func seriesKey(of stretch: FocusActivitySegment) -> String {
@@ -274,8 +303,19 @@ struct ActivityRibbon {
                   name: entry.goal.isEmpty ? (entry.projectName ?? "Focus") : entry.goal)
         } + (live.map { [$0] } ?? [])
 
+        away = entries.filter { $0.end > $0.start }.sorted { $0.start < $1.start }.map { entry in
+            var tint: Int?
+            if case .category(let categorizer) = colorBy,
+               let target = awayLabels.first(where: { $0.id == entry.labelID })?.countAs {
+                let found = categorizer.tint(of: target)
+                tint = found == ActivityTint.quiet ? nil : found
+            }
+            return Away(id: entry.id, start: entry.start, end: entry.end, name: entry.labelName, tint: tint)
+        }
+
         // Clock scale, wide enough for a working day and for whatever happened.
         let times = blocks.flatMap { [$0.start, $0.end] } + focus.flatMap { [$0.start, $0.end] }
+            + away.flatMap { [$0.start, $0.end] }
         let dayStart = calendar.startOfDay(for: day.start)
         let morning = calendar.date(byAdding: .hour, value: 8, to: dayStart) ?? day.start
         let evening = calendar.date(byAdding: .hour, value: 18, to: dayStart) ?? day.end
@@ -305,6 +345,22 @@ struct ActivityRibbon {
 
     func position(of date: Date) -> Double {
         min(1, max(0, date.timeIntervalSince(span.start) / max(1, span.duration)))
+    }
+
+    /// The labelled time under a point along the ribbon, or the nearest within reach.
+    func away(at fraction: Double, reach: Double) -> Away? {
+        var best: (away: Away, distance: Double)?
+        for item in away {
+            let start = position(of: item.start), end = position(of: item.end)
+            let distance = fraction < start ? start - fraction : (fraction > end ? fraction - end : 0)
+            if distance <= reach, distance < (best?.distance ?? .infinity) { best = (item, distance) }
+        }
+        return best?.away
+    }
+
+    /// The moment a point along the ribbon stands for.
+    func date(at fraction: Double) -> Date {
+        span.start.addingTimeInterval(min(1, max(0, fraction)) * span.duration)
     }
 
     /// The block under a point along the ribbon, or the nearest within reach

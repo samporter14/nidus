@@ -8,6 +8,7 @@
 //
 
 import AppKit
+import EventKit
 import SwiftUI
 
 struct FocusActivityPage: View {
@@ -66,6 +67,17 @@ struct FocusActivityPage: View {
     @State private var tracker = ActivitySectionTracker()
     /// Open rows of the ranked list: app ids, and app and site together.
     @State private var openRows: Set<String> = []
+    /// The shown day's file when the view is a single day, for labelling gaps
+    /// and the day's highlight; nil for a week or month.
+    @State private var displayedDayLog: ActivityDayLog?
+    /// Counts labels changed here, so a past day (whose files the page
+    /// otherwise reads once) is read again.
+    @State private var awayEdits = 0
+    /// The calendar's events for the days shown, by day and whether titles
+    /// were read. Kept only in this page's state: gone when the window closes
+    /// or Calendar changes, and never written anywhere.
+    @State private var calendarEvents: [String: [CalendarEvent]] = [:]
+    @StateObject private var calendarWatcher = CalendarChangeWatcher()
 
     private var sessions: [SessionEntry] { model.activitySessions }
     private var effectiveNow: Date { now ?? Date() }
@@ -81,7 +93,7 @@ struct FocusActivityPage: View {
                                 start: interval.start, end: interval.end, projectID: projectID, focusOnly: focusOnly,
                                 excluded: model.activityExcludedApps, work: model.workGroup, categories: model.categories,
                                 overrides: model.activityOverrides, categoryFilter: categoryFilter,
-                                includeTimeline: period == .today, awayLabels: model.awayLabels)
+                                includeTimeline: period == .today, awayLabels: model.awayLabels, awayEdits: awayEdits)
     }
     /// The session running now, for the ribbon and focus-only views.
     private var liveFocus: ActivityRibbon.Focus? {
@@ -111,6 +123,9 @@ struct FocusActivityPage: View {
                 if isEmpty {
                     emptyState
                 } else {
+                    if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
+                        ActivityDayHighlight(text: highlight)
+                    }
                     overview(scope, sessions: rangeSessions)
                     if period == .today {
                         dayRibbon(scope, sessions: rangeSessions)
@@ -123,6 +138,7 @@ struct FocusActivityPage: View {
                     drift
                     ActivitySortCard(model: model, items: displayedUncategorized)
                     rankedList(displayedFiltered ?? scope.totals)
+                    awayList(scope)
                     projectInsights
                     sessionList(rangeSessions)
                 }
@@ -145,6 +161,13 @@ struct FocusActivityPage: View {
         .task(id: requestedCacheKey) { await reload(requestedCacheKey) }
         .task(id: digestRequest) { await reloadDigest(digestRequest) }
         .task(id: comparisonRequest) { await reloadComparison(comparisonRequest) }
+        .task(id: calendarRequest) { await reloadCalendar(calendarRequest) }
+        .onChange(of: calendarWatcher.changes) { _, _ in calendarEvents = [:] }
+        .onDisappear {
+            // Nothing watches the calendar once the page is gone, so what was read goes too.
+            calendarWatcher.watch(false)
+            calendarEvents = [:]
+        }
     }
 
     /// Scrolls a section to the top, and names it in the bar at once.
@@ -311,7 +334,7 @@ struct FocusActivityPage: View {
         let byCategory = model.activityRibbonByCategory
         let ribbon = ActivityRibbon(stretches: scope.stretches, sessions: sessions, live: live, day: interval,
                                     now: effectiveNow, colorBy: byCategory ? .category(displayedCategorizer) : .app,
-                                    calendar: calendar)
+                                    calendar: calendar, away: scope.awayEntries, awayLabels: model.awayLabels)
         return NidusSettingsCard {
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
@@ -330,10 +353,92 @@ struct FocusActivityPage: View {
             }
             .padding(.top, 8)
             .activitySectionAnchor(.day, tracker: tracker)
-            ActivityDayRibbon(ribbon: ribbon, calendar: calendar) { id in
+            ActivityDayRibbon(ribbon: ribbon, calendar: calendar, openSession: { id in
                 selectedSession = sessions.first { $0.id == id }
-            }
+            }, calendarBand: calendarBandState, awayActions: awayActions(for: ribbon))
             .padding(.vertical, 8)
+        }
+    }
+
+    // MARK: Calendar band
+
+    private struct CalendarRequest: Equatable {
+        /// nil: no band (not a single day, switched off, or no access).
+        let day: DateInterval?
+        let titles: Bool
+        let access: CalendarAccess
+    }
+
+    private var calendarRequest: CalendarRequest {
+        CalendarRequest(day: period == .today && model.calendarInActivity ? requestedInterval : nil,
+                        titles: model.calendarTitlesInActivity, access: model.calendarAccess)
+    }
+
+    private func calendarKey(_ day: DateInterval, titles: Bool) -> String {
+        ActivityDayLog.key(for: day.start, calendar: calendar) + (titles ? "+titles" : "")
+    }
+
+    /// Reads the shown day's events off the main thread, once per day until
+    /// the calendar changes. Nothing is read without access, and access is
+    /// never asked for here.
+    private func reloadCalendar(_ request: CalendarRequest) async {
+        guard let day = request.day, request.access == .authorized else {
+            calendarWatcher.watch(false)
+            return
+        }
+        calendarWatcher.watch(true)
+        let key = calendarKey(day, titles: request.titles)
+        guard calendarEvents[key] == nil else { return }
+        let events = await EventKitCalendarSource.readDay(day, includingTitles: request.titles)
+        guard !Task.isCancelled else { return }
+        calendarEvents[key] = events
+    }
+
+    private var calendarBandState: CalendarBandState {
+        guard period == .today, model.calendarInActivity else { return .hidden }
+        switch model.calendarAccess {
+        case .notDetermined:
+            return .allow { model.allowCalendarAccess() }
+        case .unavailable:
+            return .hidden
+        case .authorized:
+            let day = requestedInterval
+            guard let events = calendarEvents[calendarKey(day, titles: model.calendarTitlesInActivity)] else { return .hidden }
+            let items = CalendarBand.items(events, in: day)
+            return items.isEmpty ? .hidden : .events(items)
+        }
+    }
+
+    // MARK: Time away
+
+    /// Labelling by clicking the ribbon: only for a day with a daily record,
+    /// while all-day tracking is on, and not for a view cut to focus or a project.
+    private func awayActions(for ribbon: ActivityRibbon) -> ActivityAwayActions? {
+        guard model.tracksActivityAllDay, !focusOnly, projectID == nil, displayedScope.hasDailyRecords,
+              let log = displayedDayLog, let recorder = model.controller?.activityRecorder else { return nil }
+        let day = log.day
+        // Never later than now, and never beyond what the ribbon shows.
+        let bounds = DateInterval(start: ribbon.span.start, end: max(ribbon.span.start, min(ribbon.span.end, effectiveNow)))
+        return ActivityAwayActions(
+            labels: model.awayLabels,
+            gapAt: { log.unlabelledGap(at: $0, within: bounds) },
+            label: { interval, label in
+                recorder.labelAway(interval, with: label)
+                awayEdits += 1
+            },
+            remove: { id in
+                recorder.removeAway(id: id, day: day)
+                awayEdits += 1
+            })
+    }
+
+    /// "Away from the Mac": the labelled time in the range, by label. Only
+    /// when there is any.
+    @ViewBuilder
+    private func awayList(_ scope: ActivityScope) -> some View {
+        let rows = ActivityAwayList.rows(scope.awayEntries, labels: model.awayLabels)
+        if !rows.isEmpty {
+            NidusSettingsCard { ActivityAwayListView(rows: rows) }
         }
     }
 
@@ -884,6 +989,7 @@ struct FocusActivityPage: View {
                 }
             }
             let live = liveFocus.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
+            displayedDayLog = key.includeTimeline ? logs.first { $0.day == days.first } : nil
             // Only a single day draws the ribbon, so a week or month doesn't
             // keep a sorted copy of every stretch in it.
             scope = ActivityScope(logs: logs, sessions: inRange, narrowed: narrowed,
@@ -948,6 +1054,8 @@ struct ActivityCacheKey: Equatable {
     var includeTimeline = true
     /// Where labelled time away counts.
     var awayLabels: [AwayLabel] = []
+    /// Labels changed on the page: a past day is read again.
+    var awayEdits = 0
 
     /// What the scope is built from; the rest only changes how it's grouped.
     struct Scope: Equatable {
@@ -960,10 +1068,11 @@ struct ActivityCacheKey: Equatable {
         let focusOnly: Bool
         let excluded: Set<String>
         let includeTimeline: Bool
+        let awayEdits: Int
     }
     var scope: Scope {
         Scope(awayLabels: awayLabels, version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
-              focusOnly: focusOnly, excluded: excluded, includeTimeline: includeTimeline)
+              focusOnly: focusOnly, excluded: excluded, includeTimeline: includeTimeline, awayEdits: awayEdits)
     }
 
     /// The 2-minute day-file save only changes today's numbers, so a range
