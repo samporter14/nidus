@@ -41,6 +41,13 @@ final class NidusModel: NSObject, ObservableObject {
     /// (AllowanceNudge.swift).
     var lastAllowanceCheck: Date?
     var allowanceTask: Task<Void, Never>?
+    /// The same for the end-of-day card (EndOfDayCard.swift).
+    var lastEndOfDayCheck: Date?
+    var endOfDayTask: Task<Void, Never>?
+    /// A gap that is to be asked about and is waiting for a strict session or
+    /// another card to be over, and the card being prepared (AwayPrompt.swift).
+    var pendingAwayGap: DateInterval?
+    var awayCardTask: Task<Void, Never>?
 
     /// The goal typed into the popover, kept while it closes and opens.
     @Published var goalDraft = ""
@@ -149,6 +156,8 @@ final class NidusModel: NSObject, ObservableObject {
         controller.onSnoozeEnding = { [weak self] item, end in self?.presentSnoozeEndingHUD(for: item, at: end) }
         controller.onBreakEnding = { [weak self] end, plan in self?.presentBreakEndingHUD(at: end, next: plan) }
         controller.onWorkspaceOpened = { [weak self] report, plan in self?.workspaceDidOpen(report, for: plan) }
+        // Back at the Mac after time away: maybe ask what it was (AwayPrompt).
+        controller.activityRecorder.onReturn = { [weak self] gap in self?.awayGapEnded(gap) }
         // A demo or a render opens no app, file, page or Shortcut on this Mac.
         if Demo.isActive {
             controller.opener = NullWorkspaceOpener()
@@ -169,6 +178,7 @@ final class NidusModel: NSObject, ObservableObject {
                 // Returns at once unless a minute has passed and a
                 // category has a daily allowance.
                 self?.checkAllowances()
+                self?.checkEndOfDay()
             }
             .store(in: &subscriptions)
         controller.$activityDayVersion
@@ -180,6 +190,8 @@ final class NidusModel: NSObject, ObservableObject {
                 // is saved every couple of minutes while time is counted,
                 // so allowances are looked at all day without a timer.
                 self?.checkAllowances()
+                self?.checkEndOfDay()
+                self?.retryPendingAwayCard()
             }
             .store(in: &subscriptions)
         controller.$browserAccess
@@ -263,6 +275,11 @@ final class NidusModel: NSObject, ObservableObject {
         widgetTodayTask?.cancel()
         allowanceTask?.cancel()
         allowanceTask = nil
+        endOfDayTask?.cancel()
+        endOfDayTask = nil
+        awayCardTask?.cancel()
+        awayCardTask = nil
+        pendingAwayGap = nil
         widgetToday = nil
         widgetTodayThrottle = WidgetTodayThrottle()
     }
@@ -658,9 +675,14 @@ final class NidusModel: NSObject, ObservableObject {
                                  askAbout: pendingFinish?.goal, nextStep: beginNextStep(for: final, entry: entry))
             }
             goalDraft = ""
+            // A gap held back by a strict session can be asked about now.
+            retryPendingAwayCard()
             // The next block is already running: the glyph stays a brain.
             nextBlockFollowedEnd = engine?.session != nil
             if !nextBlockFollowedEnd { menuBar?.sessionDidEnd(completed: reason == .completed) }
+            // The end-of-day card waited for the session; this is the look
+            // the end asks for (a card still up makes it wait for the next).
+            checkEndOfDay(force: true)
         case .undone:
             // The same session is running again: its card, question and next
             // step are void (the entry they belong to is gone), and the menu
@@ -806,7 +828,7 @@ extension NidusModel {
 
     /// The categorizer for the groups and overrides as they are now.
     var activityCategorizer: ActivityCategorizer {
-        ActivityCategorizer(categories: categories, work: workGroup, overrides: activityOverrides)
+        ActivityCategorizer(categories: categories, work: workGroup, overrides: activityOverrides, awayLabels: awayLabels)
     }
 
     /// Where an app, website or coding project counts now. Pass the page's

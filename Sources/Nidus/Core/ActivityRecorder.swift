@@ -103,6 +103,11 @@ final class ActivityRecorder {
     let store: ActivityDayStore
     /// A save landed; a page showing the day can refresh.
     var onSave: () -> Void = {}
+    /// Someone came back after time away: from where credit stopped at idle,
+    /// lock or sleep, to where the new stretch starts. Sent once per gap,
+    /// when the first stretch after it opens. Whether to ask about it is the
+    /// caller's to decide (ActivityAway.shouldAsk).
+    var onReturn: (DateInterval) -> Void = { _ in }
     /// Whether today's record is failing to reach the disk changed.
     var onSaveTrouble: (Bool) -> Void = { _ in }
     /// Today's record isn't on disk: the last write of it failed, or its file
@@ -151,6 +156,10 @@ final class ActivityRecorder {
     /// counting silence as work, and everything up to here was session time.
     private var idleFloor: Date?
     private(set) var isIdle = false
+    /// Where credit stopped when the person went: set when a stretch closes
+    /// for idle, lock or sleep, kept at the earliest across a chain of them,
+    /// and cleared by a pause, tracking off, a clock change or a stop.
+    private var awayStart: Date?
 
     private var log: ActivityDayLog
     private var open: OpenStretch?
@@ -260,6 +269,7 @@ final class ActivityRecorder {
         roll(to: t)
         closeOpen(at: creditedEnd(at: t), at: t)
         save(at: t)
+        awayStart = nil
         isStarted = false
         invalidateReads()
         host.arm(after: nil) {}
@@ -299,6 +309,7 @@ final class ActivityRecorder {
                 if savedOpenID != nil { hasUnsaved = true }
                 open = nil
                 isIdle = false
+                awayStart = nil
                 gap()
                 if hasUnsaved { save(at: clock()) }
                 idleFloor = clock()
@@ -369,6 +380,7 @@ final class ActivityRecorder {
     func screenDidUnlock() { isLocked = false; resume() }
 
     private func suspend() {
+        if open != nil, awayStart == nil { awayStart = creditedEnd(at: clock()) }
         invalidateReads()
         reconcile()
         idleFloor = clock()
@@ -409,6 +421,7 @@ final class ActivityRecorder {
         if hasUnsaved { save(at: lastSeen) }
         lastSeen = t
         gap()
+        awayStart = nil
         idleFloor = t
         dayContinuityFloor = continuity
         recentDays.removeAll()
@@ -470,12 +483,14 @@ final class ActivityRecorder {
             if isPaused(at: t) {
                 idleFloor = t
                 recentDays.removeAll()
+                awayStart = nil
             }
             isIdle = false
             return
         }
         let since = idleSeconds
         if !focusRunning, since >= settings.idleCutoff {
+            if open != nil, awayStart == nil { awayStart = creditedEnd(at: t) }
             closeOpen(at: creditedEnd(at: t), at: t)
             if hasUnsaved { save(at: t) }
             isIdle = true
@@ -497,6 +512,10 @@ final class ActivityRecorder {
                                pid: front.pid,
                                awaitingFirstRead: ActivityProbe.needsProbe(front.id, titles: settings.titles))
             failedProbes = 0
+            if let away = awayStart {
+                awayStart = nil
+                if start > away { onReturn(DateInterval(start: away, end: start)) }
+            }
         }
         probeIfDue(front, at: t)
     }
@@ -623,6 +642,7 @@ final class ActivityRecorder {
             case .loaded(let onDisk):
                 var merged = onDisk
                 for stretch in entry.log.stretches { merged.add(stretch) }
+                merged.adoptExtras(from: entry.log)
                 entry.log = merged
             case .absent, .corrupt:
                 break
@@ -744,6 +764,7 @@ final class ActivityRecorder {
                 // Readable again: what was there comes first, then this run.
                 var merged = onDisk
                 for stretch in log.stretches { merged.add(stretch) }
+                merged.adoptExtras(from: log)
                 log = merged
                 snapshot = log
                 if let open, let segment = closing(open, at: creditedEnd(at: t)) { snapshot.add(segment) }
@@ -763,6 +784,58 @@ final class ActivityRecorder {
         lastWritten = snapshot
         store.enqueue(.write(snapshot))
         onSave()
+    }
+
+    // MARK: Away labels and the highlight
+
+    /// Labels time away. The part on each day goes in that day's file; it
+    /// never covers recorded time, the stretch still open included.
+    func labelAway(_ interval: DateInterval, with label: AwayLabel) {
+        let t = clock()
+        let openInterval = open.flatMap { closing($0, at: creditedEnd(at: t)) }.map { DateInterval(start: $0.start, end: $0.end) }
+        for (day, piece) in ActivityAway.split(interval, calendar: calendar) {
+            change(day: day) { $0.label(piece, with: label, alsoTaken: openInterval.map { [$0] } ?? []) }
+        }
+    }
+
+    func removeAway(id: String, day: String) {
+        change(day: day) { $0.removeAway(id: id) }
+    }
+
+    /// The day's one-line highlight; nil or blank removes it.
+    func setHighlight(_ text: String?, day: String) {
+        let kept = ActivityDayLog.keptHighlight(text)
+        change(day: day) { $0.highlight = kept }
+    }
+
+    /// Changes a day's file through the recorder, which owns today's and any
+    /// past day still waiting to be written, so neither write undoes the other.
+    private func change(day: String, _ edit: (inout ActivityDayLog) -> Void) {
+        guard isStarted, settings.enabled else { return }
+        if day == log.day {
+            edit(&log)
+            hasUnsaved = true
+            save(at: clock())
+        } else if retained[day] != nil {
+            edit(&retained[day]!.log)
+            flushPast(day)
+            onSave()
+        } else {
+            switch store.loadFile(day: day) {
+            case .loaded(var onDisk):
+                edit(&onDisk)
+                store.enqueue(.write(onDisk))
+                onSave()
+            case .absent:
+                var fresh = ActivityDayLog(day: day)
+                edit(&fresh)
+                guard !fresh.isEmpty else { return }
+                store.enqueue(.write(fresh))
+                onSave()
+            case .corrupt, .inaccessible:
+                return
+            }
+        }
     }
 
     // MARK: Reading the front window

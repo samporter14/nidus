@@ -97,7 +97,7 @@ struct TodayOverview {
         let today = sessions.filter { calendar.isDate($0.start, inSameDayAs: now) }
         let day = calendar.dateInterval(of: .day, for: now) ?? DateInterval(start: now, duration: 86_400)
         let scope = ActivityScope(logs: [log], sessions: today, live: live.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) },
-                                  calendar: calendar)
+                                  awayFrom: categorizer, calendar: calendar)
         var ribbon = ActivityRibbon(stretches: scope.stretches, sessions: today, live: live, day: day, now: now, calendar: calendar)
 
         // The day so far, rather than a working day: from the hour of the

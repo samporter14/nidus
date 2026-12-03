@@ -155,6 +155,12 @@ and the categories to block, and press Start. Until the session ends:
   query strings or fragments), in one file a day on your Mac for 90 days. You
   can keep websites as domains only, turn it off, exclude apps, pause it for
   an hour or clear it. [More on what it records](docs/activity.md).
+  **Time away** (0.8.0): when you come back after 15 minutes or more, a card
+  asks what it was, with labels you choose (Bench, Meeting, Seminar and Lunch
+  to begin with). Each label counts as Work, as one of your categories or as
+  nothing, so a morning at the bench still counts toward the day's target. A
+  meeting on your calendar is named on the card and put first; its title is
+  shown, never kept. Skip it and nothing is recorded.
 - **Stats.** Six months of focus as a graph, with your streaks, your longest
   session, how many goals you finished and what you blocked most. On Monday a
   card sums up last week. Export your history as CSV or JSON whenever you
@@ -230,6 +236,10 @@ right-click menu, or from its page.
   is recorded as ended while away and ends the run: missed blocks are not
   replayed. Quit Nidus mid-block or mid-break and the run is where you left it
   when it opens again.
+
+### End of day
+
+With Track all day on, one card a day (5:30 PM on weekdays, both changeable in Activity's settings, or off) adds up your day: total time, Work against its target, your longest unbroken Work stretch, time away by label and focus sessions. It asks, optionally, for tomorrow's first step, which waits at the top of the popover as a note, and a one-line highlight, which sits at the top of that day in Activity. It waits for a running session to end, shows at most once a day, and Done keeps nothing. [docs/activity.md](docs/activity.md) has the rules.
 
 ## What projects and notes keep
 
@@ -446,11 +456,20 @@ short enough to read first.
   control it. Say OK, or websites in that browser won't be blocked. Settings
   → Blocking → Browsers shows where each one stands.
 - "Until next meeting" asks for Calendar access the first time you choose
-  it. Nidus reads your calendar on this Mac for the time of your next event,
-  and nothing else.
+  it. For that, Nidus reads your calendar on this Mac for the time of your
+  next event, and nothing else.
 - A schedule's "Check my calendar first" asks for the same access, only when
   you press Allow Calendar Access on that schedule's page. It reads the times
   of your events, not their titles.
+- Activity can show your day's events as a thin band above the timeline
+  ("Show calendar in Activity" in Settings, on by default). The first time,
+  the band is one small "Show your calendar here" button, and macOS asks for
+  Calendar access only when you press it. Event titles and calendar names are
+  read, off the main thread, for the day you are looking at, only while the
+  Activity page is open, and only so they can be drawn there and named on the
+  away card. They are never kept, logged, exported or put in a day file, and
+  are let go when the window closes or Calendar changes. "Show event titles"
+  turns even that off.
 - If you used Nidus as a droplet in Droppy, remove it there, so two copies
   don't block the same things twice.
 
