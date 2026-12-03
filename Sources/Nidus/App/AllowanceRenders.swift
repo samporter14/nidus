@@ -93,7 +93,7 @@ extension RenderSurfaces {
         // Cut to Work: Plate Reader is there only because of the override.
         await shoot(FocusActivityPage(model: model, initialListKind: .documents,
                                       initialCategoryFilter: ActivityCategorizer.workID),
-                    width: 640, height: 1500, name: "countas-project-work-filter", in: directory)
+                    width: 640, height: 2900, name: "countas-project-work-filter", in: directory)
         await shoot(ActivityOverridesPage(model: model).background(Color(nsColor: .windowBackgroundColor)),
                     width: 640, height: 300, name: "countas-project-overrides", in: directory)
         model.removeActivityOverride(.project("Plate Reader"))
