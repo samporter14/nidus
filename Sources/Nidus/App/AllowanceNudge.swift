@@ -5,8 +5,10 @@
 //  A daily allowance reached ("30 min of News today"): one quiet card at the
 //  top of the screen, once a day for each category, and nothing else. It
 //  never blocks, never starts a session and never comes back the same day,
-//  relaunch included. It is checked about once a minute, and only while a
-//  category has an allowance and all-day tracking is on.
+//  relaunch included. It is looked at each time the day's record is saved
+//  (every couple of minutes while time is counted) and, during a session,
+//  at most once a minute; only while a category has an allowance and
+//  all-day tracking is on.
 //
 
 import SwiftUI

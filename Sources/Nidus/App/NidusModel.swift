@@ -174,7 +174,13 @@ final class NidusModel: NSObject, ObservableObject {
         controller.$activityDayVersion
             .dropFirst()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshWidgetToday() }
+            .sink { [weak self] _ in
+                self?.refreshWidgetToday()
+                // The clock above stops between sessions; the day's record
+                // is saved every couple of minutes while time is counted,
+                // so allowances are looked at all day without a timer.
+                self?.checkAllowances()
+            }
             .store(in: &subscriptions)
         controller.$browserAccess
             .receive(on: DispatchQueue.main)
