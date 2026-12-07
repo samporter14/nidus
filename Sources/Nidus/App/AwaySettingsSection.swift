@@ -14,6 +14,14 @@ enum AwayChoices {
         minutes == 0 ? "Off" : "\(minutes) minutes"
     }
 
+    /// What the line under the picker says. Off is the default, so it says
+    /// where time away can still be labelled.
+    static func askCaption(_ minutes: Int) -> String {
+        minutes == 0
+            ? "No card asks when you come back. To label time away, click an empty gap on the day in Activity."
+            : "When you come back after this long, a card asks what it was. It only asks when the Mac was left inside the hours below, and never during a strict session."
+    }
+
     /// A time of day as a date on today's calendar day, for a time picker.
     static func date(minute: Int, calendar: Calendar = .current) -> Date {
         calendar.date(byAdding: .minute, value: minute, to: calendar.startOfDay(for: Date())) ?? Date()
@@ -58,7 +66,7 @@ struct AwaySettingsSection: View {
                         Text(AwayChoices.askName(minutes)).tag(minutes)
                     }
                 }
-                Text("When you come back after this long, a card asks what it was. It only asks when the Mac was left inside the hours below, and never during a strict session.")
+                Text(AwayChoices.askCaption(model.awayAskMinutes))
                     .font(.caption).foregroundStyle(.secondary)
                 if model.awayAskMinutes > 0 {
                     HStack {

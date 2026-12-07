@@ -113,6 +113,54 @@ struct AwayAskingTests {
     }
 }
 
+// MARK: - Off until chosen (0.8.1)
+
+@MainActor
+@Suite("Away: asking is off until a threshold is chosen")
+struct AwayDefaultTests {
+    private func model(_ name: String) -> NidusModel {
+        let suite = "local.sam.nidus.tests.away-default.\(name)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let model = NidusModel()
+        model.preferencesOverride = NidusHost.Preferences(defaults: defaults)
+        return model
+    }
+
+    @Test func aPreferenceNobodySetIsOff() {
+        let model = model("unset")
+        #expect(ActivityAway.defaultThresholdMinutes == 0)
+        #expect(model.awayAskMinutes == 0)
+        // Off asks about nothing, however long the gap.
+        #expect(!ActivityAway.shouldAsk(gap: gap(0, 3 * 3600), thresholdMinutes: model.awayAskMinutes,
+                                        hours: model.awayAskingHours, tracking: true, calendar: utc))
+    }
+
+    @Test func aChosenThresholdIsKept() {
+        let model = model("chosen")
+        model.awayAskMinutes = 15
+        #expect(model.awayAskMinutes == 15)
+        #expect(ActivityAway.shouldAsk(gap: gap(0, 15 * 60), thresholdMinutes: model.awayAskMinutes,
+                                       hours: model.awayAskingHours, tracking: true, calendar: utc))
+    }
+
+    @Test func aValueThatIsNoChoiceReadsAsOff() {
+        let model = model("damaged")
+        model.setPreference(7, NidusModel.Key.awayAskMinutes)
+        #expect(model.awayAskMinutes == 0)
+    }
+
+    @Test func offIsOneOfTheChoices() {
+        #expect(ActivityAway.thresholdChoices.contains(ActivityAway.defaultThresholdMinutes))
+        #expect(AwayChoices.askName(ActivityAway.defaultThresholdMinutes) == "Off")
+    }
+
+    @Test func theCaptionSaysWhereToLabelWhenOff() {
+        #expect(AwayChoices.askCaption(0).contains("click an empty gap"))
+        #expect(AwayChoices.askCaption(15).contains("a card asks"))
+    }
+}
+
 // MARK: - The card
 
 @Suite("Away: the card")

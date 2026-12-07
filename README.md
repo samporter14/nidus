@@ -155,12 +155,15 @@ and the categories to block, and press Start. Until the session ends:
   query strings or fragments), in one file a day on your Mac for 90 days. You
   can keep websites as domains only, turn it off, exclude apps, pause it for
   an hour or clear it. [More on what it records](docs/activity.md).
-  **Time away** (0.8.0): when you come back after 15 minutes or more, a card
-  asks what it was, with labels you choose (Bench, Meeting, Seminar and Lunch
-  to begin with). Each label counts as Work, as one of your categories or as
-  nothing, so a morning at the bench still counts toward the day's target. A
-  meeting on your calendar is named on the card and put first; its title is
-  shown, never kept. Skip it and nothing is recorded.
+  **Time away** (0.8.0): time away from the Mac can be given a name, with
+  labels you choose (Bench, Meeting, Seminar and Lunch to begin with): click
+  an empty gap on the day in Activity. Each label counts as Work, as one of
+  your categories or as nothing, so a morning at the bench still counts
+  toward the day's target. Nidus can also ask when you come back: turn on
+  "Ask about time away" in Activity's settings (off until you do, since
+  0.8.1) and a card asks what the gap was. A meeting on your calendar is
+  named on the card and put first; its title is shown, never kept. Skip it
+  and nothing is recorded.
 - **Stats.** Six months of focus as a graph, with your streaks, your longest
   session, how many goals you finished and what you blocked most. On Monday a
   card sums up last week. Export your history as CSV or JSON whenever you

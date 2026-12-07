@@ -35,6 +35,8 @@ extension NidusModel {
         set { setPreference(Array(newValue.prefix(AwayLabel.maxCount)), Key.awayLabels) }
     }
 
+    /// Off (0) unless a threshold was chosen: an absent or damaged value is
+    /// the default, which is Off.
     var awayAskMinutes: Int {
         get {
             let minutes = preference(Key.awayAskMinutes, default: ActivityAway.defaultThresholdMinutes)
