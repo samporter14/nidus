@@ -367,11 +367,15 @@ struct FocusActivityPage: View {
         let day: DateInterval?
         let titles: Bool
         let access: CalendarAccess
+        /// Calendar's change count: a change empties the events, and this
+        /// makes the task read the day again.
+        let changes: Int
     }
 
     private var calendarRequest: CalendarRequest {
         CalendarRequest(day: period == .today && model.calendarInActivity ? requestedInterval : nil,
-                        titles: model.calendarTitlesInActivity, access: model.calendarAccess)
+                        titles: model.calendarTitlesInActivity, access: model.calendarAccess,
+                        changes: calendarWatcher.changes)
     }
 
     private func calendarKey(_ day: DateInterval, titles: Bool) -> String {
