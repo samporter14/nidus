@@ -368,6 +368,21 @@ extension RenderSurfaces {
         await shoot(popover(), width: 440, name: "idle-data", in: directory)
         await shoot(popover(), width: 400, name: "idle-data-400", in: directory)
         await shoot(popover(moreOpen: true), width: 440, name: "idle-more-open", in: directory)
+        // Every category ticked, then two with long names of your own (0.8.1
+        // review): the blocks line stays inside the popover, ending in "…".
+        let ticked = model.selectedCategoryIDs, savedCategories = model.categories
+        model.selectedCategoryIDs = model.categories.map(\.id)
+        await shoot(popover(), width: 440, name: "idle-every-category", in: directory)
+        var long = savedCategories
+        if long.count >= 2 {
+            long[0].name = "Social networks and every forum"
+            long[1].name = "Video, streaming and podcasts"
+            model.categories = long
+            model.selectedCategoryIDs = [long[0].id, long[1].id]
+            await shoot(popover(), width: 440, name: "idle-long-category-names", in: directory)
+        }
+        model.categories = savedCategories
+        model.selectedCategoryIDs = ticked
         model.runHarnessScenario("running")
         await shoot(popover(), width: 440, name: "running", in: directory)
         model.runHarnessScenario("break")

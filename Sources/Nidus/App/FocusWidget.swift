@@ -235,6 +235,10 @@ struct FocusWidget: View {
         let summary = model.composerSelectionSummary
         let allow = model.composerMode == .allow
         let title = allow ? "Only \(summary) allowed" : "Blocks \(summary)"
+        // At most the popover's width: a long list ends in "…" (the
+        // accessibility value keeps it whole) rather than running past the
+        // edges. Left-aligned, sized to its words below that.
+        HStack(spacing: 0) {
         Menu {
             categoryMenuItems
         } label: {
@@ -253,12 +257,14 @@ struct FocusWidget: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 2)
         .contentShape(Rectangle())
         .help("Choose what this session blocks")
         .accessibilityLabel(allow ? "Allowed categories" : "Blocked categories")
         .accessibilityValue(summary)
+            Spacer(minLength: 0)
+        }
     }
 
     private var moreContent: some View {
