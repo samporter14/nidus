@@ -29,6 +29,20 @@ struct ActivityFrontApp: Equatable, Sendable {
     var pid: pid_t
     /// Has a Dock presence. Menu bar agents and panels don't count as work.
     var isRegular = true
+
+    /// The prefix of an id made from an executable's name, for an app with no
+    /// bundle identifier (a Python GUI window, a bare binary).
+    static let executablePrefix = "exec:"
+
+    /// How an app is recorded: by its bundle identifier, else by its
+    /// executable's name (`exec:python3.12`), named as the system names it.
+    /// nil when there is neither.
+    static func identity(bundleID: String?, executable: URL?, localizedName: String?) -> (id: String, name: String)? {
+        if let bundleID, !bundleID.isEmpty { return (bundleID, localizedName ?? bundleID) }
+        guard let file = executable?.lastPathComponent, !file.isEmpty else { return nil }
+        let id = executablePrefix + file
+        return (id, localizedName.flatMap { $0.isEmpty ? nil : $0 } ?? file)
+    }
 }
 
 @MainActor
@@ -1010,8 +1024,11 @@ final class SystemActivityHost: ActivityRecorderHost {
     }
 
     func frontApp() -> ActivityFrontApp? {
-        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
-        return ActivityFrontApp(id: id, name: app.localizedName ?? id, pid: app.processIdentifier,
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              let identity = ActivityFrontApp.identity(bundleID: app.bundleIdentifier, executable: app.executableURL,
+                                                       localizedName: app.localizedName)
+        else { return nil }
+        return ActivityFrontApp(id: identity.id, name: identity.name, pid: app.processIdentifier,
                                 isRegular: app.activationPolicy == .regular)
     }
 

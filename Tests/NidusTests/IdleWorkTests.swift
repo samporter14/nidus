@@ -93,3 +93,26 @@ struct QuitCountTests {
         #expect(controller.engine.session?.blocks["com.example.game"] == 1)
     }
 }
+
+@Suite("Activity: apps with no bundle identifier")
+struct NoBundleIdentifierTests {
+    @Test func aBundleIdentifierIsUsedWhenThereIsOne() {
+        let found = ActivityFrontApp.identity(bundleID: "com.apple.Safari", executable: URL(fileURLWithPath: "/x/Safari"),
+                                              localizedName: "Safari")
+        #expect(found?.id == "com.apple.Safari" && found?.name == "Safari")
+    }
+
+    @Test func anAppWithoutOneIsRecordedByItsExecutable() {
+        let found = ActivityFrontApp.identity(bundleID: nil, executable: URL(fileURLWithPath: "/opt/homebrew/bin/python3.12"),
+                                              localizedName: "Python")
+        #expect(found?.id == "exec:python3.12")
+        #expect(found?.name == "Python")
+        let unnamed = ActivityFrontApp.identity(bundleID: "", executable: URL(fileURLWithPath: "/usr/local/bin/viewer"),
+                                                localizedName: nil)
+        #expect(unnamed?.id == "exec:viewer" && unnamed?.name == "viewer")
+    }
+
+    @Test func withNeitherNothingIsRecorded() {
+        #expect(ActivityFrontApp.identity(bundleID: nil, executable: nil, localizedName: "Ghost") == nil)
+    }
+}
