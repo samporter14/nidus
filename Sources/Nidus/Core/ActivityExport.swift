@@ -9,22 +9,43 @@
 import Foundation
 
 enum ActivityExport {
-    static let columns = ["date", "start", "end", "app", "host", "title", "url", "in_focus", "project", "goal", "seconds"]
+    /// The first eleven keep their places; 0.8.1 appended the last five for
+    /// analysis in a spreadsheet or a notebook.
+    static let columns = ["date", "start", "end", "app", "host", "title", "url", "in_focus", "project", "goal", "seconds",
+                          "category", "counts_as", "bundle_id", "kind", "start_local"]
+
+    /// Where a row came from: a recorded stretch, labelled time away, or a
+    /// session with no daily record behind it.
+    enum Kind: String { case app, away, session }
 
     /// One row a stretch, cut where a session starts or ends so `in_focus` is
     /// true of the whole row. A session with no daily record behind it gives
-    /// its own rows, spanning the session.
-    static func csv(logs: [ActivityDayLog], sessions: [SessionEntry], calendar: Calendar = .current) -> String {
+    /// its own rows, spanning the session. `category` and `counts_as` are read
+    /// by `categorizer` as Activity reads them now; without one they are blank.
+    static func csv(logs: [ActivityDayLog], sessions: [SessionEntry], categorizer: ActivityCategorizer? = nil,
+                    calendar: Calendar = .current) -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let local = DateFormatter()
+        local.locale = Locale(identifier: "en_US_POSIX")
+        local.calendar = Calendar(identifier: .gregorian)
+        local.timeZone = calendar.timeZone
+        local.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let stretches = logs.flatMap(\.stretches)
         var rows: [(start: Date, fields: [String])] = []
-        func add(_ start: Date, _ end: Date, app: String, site: String?, title: String?, url: String?,
-                 session: SessionEntry?, seconds: TimeInterval) {
+        func reading(appID: String, site: String?, url: String?, title: String?) -> [String] {
+            guard let categorizer else { return ["", ""] }
+            let group = categorizer.category(appID: appID, site: site, url: url, title: title)
+            return [categorizer.label(of: group).name, categorizer.role(forGroup: group)?.rawValue ?? ""]
+        }
+        func add(_ start: Date, _ end: Date, app: String, appID: String, site: String?, title: String?, url: String?,
+                 session: SessionEntry?, seconds: TimeInterval, kind: Kind) {
             rows.append((start, [ActivityDayLog.key(for: start, calendar: calendar), formatter.string(from: start),
                                  formatter.string(from: end), app, site ?? "", title ?? "", url ?? "",
                                  session == nil ? "false" : "true", session?.projectName ?? "", session?.goal ?? "",
-                                 String(seconds)]))
+                                 String(seconds)]
+                         + reading(appID: appID, site: site, url: url, title: title)
+                         + [appID, kind.rawValue, local.string(from: start)]))
         }
         for stretch in stretches {
             let overlapping = sessions.filter { $0.end > stretch.start && $0.start < stretch.end }
@@ -32,17 +53,20 @@ enum ActivityExport {
             let cuts = Array(Set(inside + [stretch.start, stretch.end])).sorted()
             for (start, end) in zip(cuts, cuts.dropFirst()) {
                 let middle = start.addingTimeInterval(end.timeIntervalSince(start) / 2)
-                add(start, end, app: stretch.appName, site: stretch.site, title: stretch.title, url: stretch.url,
-                    session: overlapping.first { $0.start <= middle && middle < $0.end },
-                    seconds: end.timeIntervalSince(start))
+                add(start, end, app: stretch.appName, appID: stretch.appID, site: stretch.site, title: stretch.title,
+                    url: stretch.url, session: overlapping.first { $0.start <= middle && middle < $0.end },
+                    seconds: end.timeIntervalSince(start), kind: .app)
             }
         }
         // Labelled time away is a row of its own: app Away, the label as its
         // title, never in focus.
+        // Its bundle_id is blank: no app was in front.
         for entry in logs.flatMap(\.awayEntries) where entry.seconds > 0 {
             rows.append((entry.start, [ActivityDayLog.key(for: entry.start, calendar: calendar), formatter.string(from: entry.start),
                                        formatter.string(from: entry.end), ActivityAway.appName, "", entry.labelName, "",
-                                       "false", "", "", String(entry.seconds)]))
+                                       "false", "", "", String(entry.seconds)]
+                         + reading(appID: ActivityAway.appPrefix + entry.labelID, site: nil, url: nil, title: nil)
+                         + ["", Kind.away.rawValue, local.string(from: entry.start)]))
         }
         for session in sessions where !stretches.contains(where: { $0.end > session.start && $0.start < session.end }) {
             let details: [FocusActivity]
@@ -56,8 +80,8 @@ enum ActivityExport {
                 }
             }
             for row in details where row.seconds.isFinite && row.seconds > 0 {
-                add(session.start, session.end, app: row.appName, site: row.site, title: row.title, url: nil,
-                    session: session, seconds: row.seconds)
+                add(session.start, session.end, app: row.appName, appID: row.appID, site: row.site, title: row.title,
+                    url: nil, session: session, seconds: row.seconds, kind: .session)
             }
         }
         rows.sort { $0.start < $1.start }

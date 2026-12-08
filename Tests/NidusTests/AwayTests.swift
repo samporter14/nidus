@@ -566,9 +566,42 @@ struct AwayExportAndDriftTests {
         #expect(rows.count == 4)
         #expect(rows[0] == ActivityExport.columns.joined(separator: ","))
         #expect(rows[1].contains(",Word,"))
-        #expect(rows[2].hasSuffix(",Away,,Bench,,false,,,1800.0"))
-        #expect(rows[3].hasSuffix(",Away,,Lunch,,false,,,600.0"))
+        #expect(rows[2].contains(",Away,,Bench,,false,,,1800.0,"))
+        #expect(rows[3].contains(",Away,,Lunch,,false,,,600.0,"))
         #expect(rows[2].split(separator: ",", omittingEmptySubsequences: false).count == ActivityExport.columns.count)
+    }
+
+    @Test func theAnalysisColumnsComeAfterTheOldOnes() throws {
+        #expect(Array(ActivityExport.columns.prefix(11)) ==
+                ["date", "start", "end", "app", "host", "title", "url", "in_focus", "project", "goal", "seconds"])
+        #expect(Array(ActivityExport.columns.suffix(5)) == ["category", "counts_as", "bundle_id", "kind", "start_local"])
+        let session = SessionEntry(start: at(5000), end: at(5600), focused: 600, planned: 600, outcome: .completed)
+        let log = dayLog(stretches: [stretch(0, 600), stretch(600, 300, "Feed"), stretch(900, 60, "Notes")],
+                         away: [entry(1000, 2800, bench), entry(3000, 3600, lunch)])
+        let csv = ActivityExport.csv(logs: [log], sessions: [session], categorizer: categorizer(), calendar: utc)
+        let rows = csv.split(separator: "\r\n").dropFirst().map { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
+        #expect(rows.allSatisfy { $0.count == ActivityExport.columns.count })
+        let tail = rows.map { Array($0.suffix(5)) }
+        #expect(tail[0] == ["Work", "work", "id.Word", "app", "2026-11-04 09:00:00"])
+        #expect(tail[1] == ["Social", "distracting", "id.Feed", "app", "2026-11-04 09:10:00"])
+        #expect(tail[2] == ["Uncategorized", "", "id.Notes", "app", "2026-11-04 09:15:00"])
+        #expect(tail[3] == ["Work", "work", "", "away", "2026-11-04 09:16:40"], "Bench counts as Work")
+        #expect(tail[4] == ["Uncategorized", "", "", "away", "2026-11-04 09:50:00"], "Lunch counts as nothing")
+    }
+
+    @Test func startLocalIsTheCalendarsOwnClock() throws {
+        var newYork = Calendar(identifier: .gregorian)
+        newYork.timeZone = TimeZone(identifier: "America/New_York")!
+        let csv = ActivityExport.csv(logs: [dayLog(stretches: [stretch(0, 600)])], sessions: [], calendar: newYork)
+        let row = try #require(csv.split(separator: "\r\n").dropLast(0).last)
+        #expect(row.hasSuffix(",,,id.Word,app,2026-11-04 04:00:00"), "no categorizer: category and counts_as blank")
+    }
+
+    @Test func aSessionWithNoDailyRecordIsKindSession() {
+        let session = SessionEntry(start: at(0), end: at(600), focused: 600, planned: 600, outcome: .completed,
+                                   foreground: ["id.Word": 600], names: ["id.Word": "Word"])
+        let csv = ActivityExport.csv(logs: [], sessions: [session], categorizer: categorizer(), calendar: utc)
+        #expect(csv.contains(",Work,work,id.Word,session,2026-11-04 09:00:00"))
     }
 
     @Test func awayIsNeverInFocusEvenInsideASession() {
