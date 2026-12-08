@@ -17,6 +17,7 @@ struct FocusActivityPage: View {
     var calendar: Calendar = .current
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(SettingsJump.self) private var settingsJump: SettingsJump?
     var initialSessionID: UUID? = nil
 
     init(model: NidusModel, now: Date? = nil, calendar: Calendar = .current,
@@ -112,12 +113,19 @@ struct FocusActivityPage: View {
         ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: projectID) ? liveFocus : nil
     }
 
+    /// A jump from "Jump to a setting" to this block: its disclosure opens.
+    private func jumpRequest(_ anchor: String) -> UUID? {
+        guard let destination = settingsJump?.destination, destination.page == SettingsTab.activity.pageID,
+              destination.anchor == anchor else { return nil }
+        return destination.request
+    }
+
     var body: some View {
         let rangeSessions = displayedSessions
         let scope = displayedScope
         let isEmpty = rangeSessions.isEmpty && !scope.hasStretches && scope.totals.observed == 0
         return ScrollViewReader { proxy in
-            NidusSettingsPage {
+            NidusSettingsPage(jumpPage: SettingsTab.activity.pageID) {
                 hero
                 filters(scope)
                 if isEmpty {
@@ -143,8 +151,11 @@ struct FocusActivityPage: View {
                     sessionList(rangeSessions)
                 }
                 EndOfDaySettingsSection(model: model)
-                NidusSettingsCard { AwaySettingsSection(model: model) }
-                NidusSettingsCard { ActivityTrackingControls(model: model) }
+                    .id(ActivitySettingsAnchor.endOfDay)
+                NidusSettingsCard { AwaySettingsSection(model: model, openRequest: jumpRequest(ActivitySettingsAnchor.timeAway)) }
+                    .id(ActivitySettingsAnchor.timeAway)
+                NidusSettingsCard { ActivityTrackingControls(model: model, openRequest: jumpRequest(ActivitySettingsAnchor.tracking)) }
+                    .id(ActivitySettingsAnchor.tracking)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !isEmpty {

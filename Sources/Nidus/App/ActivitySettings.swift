@@ -178,6 +178,8 @@ extension NidusModel {
 /// Permission prompts happen only from a button.
 struct ActivityTrackingControls: View {
     @ObservedObject var model: NidusModel
+    /// A jump to this block: each new one opens it.
+    var openRequest: UUID? = nil
     @State private var expanded = false
     @State private var accessibilityGranted = AXIsProcessTrusted()
     @State private var permissionNotice = ""
@@ -191,6 +193,7 @@ struct ActivityTrackingControls: View {
             }
             disclosure
         }
+        .onChange(of: openRequest, initial: true) { _, request in if request != nil { expanded = true } }
     }
 
     private var disclosure: some View {

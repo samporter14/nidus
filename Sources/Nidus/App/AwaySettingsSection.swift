@@ -51,14 +51,22 @@ enum AwayChoices {
 struct AwaySettingsSection: View {
     @ObservedObject var model: NidusModel
     @State private var expanded: Bool
+    /// A jump to this section: each new one opens it.
+    var openRequest: UUID?
 
     /// `expanded` opens the section at once (renders).
-    init(model: NidusModel, expanded: Bool = false) {
+    init(model: NidusModel, expanded: Bool = false, openRequest: UUID? = nil) {
         self.model = model
-        _expanded = State(initialValue: expanded)
+        self.openRequest = openRequest
+        _expanded = State(initialValue: expanded || openRequest != nil)
     }
 
     var body: some View {
+        section
+            .onChange(of: openRequest) { _, request in if request != nil { expanded = true } }
+    }
+
+    private var section: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Ask about time away", selection: model.binding(\.awayAskMinutes)) {
