@@ -654,7 +654,14 @@ final class NidusModel: NSObject, ObservableObject {
             setupDraft = nil
             selectedResumeNoteID = nil
             host?.hud.dismiss(id: Self.breakHUDID)
-            // Last week's recap can wait; this session is now.
+            // Last week's recap can wait; this session is now. A recap swept
+            // away by the start was barely seen: it comes back at the next
+            // quiet moment instead of being spent.
+            if let host {
+                let shown: String = preference(Key.weeklyRecapShown, default: "")
+                let kept = WeeklyRecap.shownWeek(shown, afterStartDismissing: host.hud.isShowing(id: Self.recapHUDID))
+                if kept != shown { setPreference(kept, Key.weeklyRecapShown) }
+            }
             host?.hud.dismiss(id: Self.recapHUDID)
             // So can the end of the day: it goes unanswered, and comes back
             // once, later (EndOfDay.isDue).

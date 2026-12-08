@@ -241,6 +241,16 @@ struct WeeklyRecapTests {
         #expect(WeeklyRecap.due(sessions: Self.lastWeek, now: nextMonday, shownWeek: nil, calendar: Self.ny.calendar) == nil)
     }
 
+    @Test func aRecapSweptAwayByAStartIsOfferedAgain() {
+        let kept = WeeklyRecap.shownWeek("2026-09-21", afterStartDismissing: true)
+        #expect(kept == "")
+        let later = Self.ny.date(2026, 9, 29, 15)
+        #expect(WeeklyRecap.due(sessions: Self.lastWeek, now: later, shownWeek: kept.isEmpty ? nil : kept,
+                                calendar: Self.ny.calendar) != nil, "due again at the next quiet moment")
+        #expect(WeeklyRecap.shownWeek("2026-09-21", afterStartDismissing: false) == "2026-09-21",
+                "a recap already gone stays spent")
+    }
+
     @Test func aWeekIsShownOnce() {
         let now = Self.ny.date(2026, 9, 29, 12)
         #expect(WeeklyRecap.due(sessions: Self.lastWeek, now: now, shownWeek: "2026-09-21", calendar: Self.ny.calendar) == nil)
