@@ -154,20 +154,20 @@ struct HistoryUnreadableTests {
         let old = StatsTests.entry(0, minutes: 25)
         let seed = FocusHistory(url: url)
         seed.append(old)
-        seed.flushForTests()
+        seed.flush()
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
 
         let history = FocusHistory(url: url)
         #expect(history.awaitingRead)
         let new = StatsTests.entry(1, minutes: 30)
         history.append(new)
-        history.flushForTests()
+        history.flush()
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
         #expect(FocusHistory(url: url).sessions.map(\.id) == [old.id], "the file was left alone")
 
         // Readable again: the next save reads it first and keeps both.
         history.setFinished(new.id, true)
-        history.flushForTests()
+        history.flush()
         #expect(!history.awaitingRead)
         #expect(FocusHistory(url: url).sessions.map(\.id) == [old.id, new.id])
     }

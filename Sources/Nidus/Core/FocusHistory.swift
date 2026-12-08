@@ -232,9 +232,6 @@ final class FocusHistory {
 
     deinit { writer.flush() }
 
-    /// Waits for queued writes, for tests.
-    func flushForTests() { writer.flush() }
-
     /// Renames an unreadable file to `history.unreadable-<time>.json` beside it.
     nonisolated static func setAside(_ url: URL, now: Date = Date()) {
         let stamp = Int(now.timeIntervalSince1970)
@@ -318,7 +315,8 @@ final class FocusHistory {
     /// Writes the history as it is now, after a write that failed. Nothing
     /// older is queued, so a clear is never undone.
     func retrySave() {
-        if sessions.isEmpty { writer.enqueue(.remove) } else { save() }
+        // Never a remove while the file is waiting to be read.
+        if sessions.isEmpty, !awaitingRead { writer.enqueue(.remove) } else { save() }
     }
 
     /// Drain accepted edits before quitting, or before a caller needs to
