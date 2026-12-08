@@ -894,17 +894,17 @@ struct WorkspaceConflictTests {
 
 @MainActor
 struct WorkspaceCardSizeTests {
+    /// Measured as the presenter measures (0.8.1: at the card's width, so
+    /// the card no longer pins its own).
     private func size(lines: [String]) -> NSSize {
-        let card = HUDCardView(content: AnyView(
+        HUDPresenter.size(of: HUDRequest(id: "workspace", duration: 10, accessibilityLabel: "workspace") {
             WorkspaceNoticeCard(symbol: "nosign", title: "Grant writing: opened 4 of 5", lines: lines,
-                                state: WorkspaceCardState(), openSetup: {}, allow: {})))
-        let view = NSHostingView(rootView: card)
-        view.frame = NSRect(x: 0, y: 0, width: HUDPresenter.width, height: 10)
-        return view.fittingSize
+                                state: WorkspaceCardState(), openSetup: {}, allow: {})
+        })
     }
 
-    /// The presenter sizes a card once, from its content's ideal size. Text
-    /// that asked for one unwrapped line would get a card too short for it.
+    /// The presenter sizes a card once. Text that asked for one unwrapped
+    /// line would get a card too short for it.
     @Test func theCardIsAsWideAsTheHUDAndTallerForMoreText() {
         let one = size(lines: ["Budget.xlsx can\u{2019}t be found. Choose it again in the setup."])
         let two = size(lines: ["Budget.xlsx can\u{2019}t be found. Choose it again in the setup.",

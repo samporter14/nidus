@@ -454,7 +454,8 @@ extension RenderSurfaces {
             model.presentHeadsUp(for: run, conflict: conflict)
             if let request = host.hud.lastRequest {
                 // As tall as the card measures in the real presenter.
-                await shoot(HUDCardView(content: request.content), width: HUDPresenter.width, height: 94,
+                await shoot(HUDCardView(content: request.content), width: HUDPresenter.width,
+                            height: HUDPresenter.size(of: request).height,
                             name: name, in: directory, padded: true)
             }
         }

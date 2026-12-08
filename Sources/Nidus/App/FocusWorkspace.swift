@@ -511,10 +511,6 @@ struct WorkspaceNoticeCard: View {
             .controlSize(.small)
             .fixedSize()
         }
-        // The card's own width, so the text wraps to it: a card is sized
-        // once, from what its content would like, and unwrapped text would
-        // ask for one long line and a short card.
-        .frame(width: HUDPresenter.width - (HUDPresenter.inset + 4) * 2)
         .accessibilityElement(children: .contain)
     }
 }

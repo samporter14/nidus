@@ -342,7 +342,12 @@ enum RenderSurfaces {
     static func shoot<V: View>(_ view: V, width: CGFloat, height: CGFloat? = nil, name: String,
                                in directory: URL, padded: Bool = false) async {
         for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            // Pinned to its width, as the card presenter measures: unpinned,
+            // the hosting view's least size is the content laid out at no
+            // width at all, and the window grows to it (a card twice its
+            // height on screen).
             let root = view
+                .frame(width: width)
                 .padding(padded ? 24 : 0)
                 .background(padded ? Color(nsColor: .windowBackgroundColor) : .clear)
             let hosting = NSHostingView(rootView: root)

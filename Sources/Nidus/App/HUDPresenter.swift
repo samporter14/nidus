@@ -75,10 +75,13 @@ final class HUDPresenter {
 
     /// The card at its width, as tall as its content is now. Measured on a
     /// second view: with no sizing options the one on screen has no fitting
-    /// size, and the card would open 0 by 0.
-    private static func size(of request: HUDRequest) -> NSSize {
-        let probe = NSHostingView(rootView: HUDCardView(content: request.content))
-        probe.frame = NSRect(x: 0, y: 0, width: width, height: 10)
+    /// size, and the card would open 0 by 0. The probe's root is pinned to
+    /// the card's width: a hosting view's fitting size ignores its frame and
+    /// asks the content with no width (every line unwrapped, so a card with
+    /// wrapping text came out short) or with none at all (one word, or one
+    /// chip, per line). Pinned, every pass lays the card out at 420.
+    static func size(of request: HUDRequest) -> NSSize {
+        let probe = NSHostingView(rootView: HUDCardView(content: request.content).frame(width: width))
         return NSSize(width: width, height: ceil(probe.fittingSize.height))
     }
 
