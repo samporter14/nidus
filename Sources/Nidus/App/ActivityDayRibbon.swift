@@ -20,6 +20,10 @@ struct ActivityDayRibbon: View {
     var calendarBand: CalendarBandState = .hidden
     /// Labelling time away by clicking the ribbon; nil where it isn't offered.
     var awayActions: ActivityAwayActions?
+    /// The day's stretches, for what was in front during an event. Read
+    /// only while an event is hovered.
+    var stretches: [FocusActivitySegment] = []
+    var now: Date = Date()
 
     @State private var hovered: ActivityRibbon.Block?
     @State private var hoveredFocus: ActivityRibbon.Focus?
@@ -111,7 +115,7 @@ struct ActivityDayRibbon: View {
 
     /// What the pointer is over, for the shared hover callout.
     private var callout: ActivityCallout? {
-        if let hoveredEvent { return ActivityCallout(title: CalendarBand.hoverText(hoveredEvent), rows: []) }
+        if let hoveredEvent { return Self.callout(of: hoveredEvent, ribbon: ribbon, stretches: stretches, now: now) }
         if let hoveredAway {
             return ActivityCallout(title: hoveredAway.hoverText, rows: [],
                                    footnote: awayActions == nil ? "Away from the Mac" : "Away from the Mac \u{00B7} click to change")
@@ -130,6 +134,14 @@ struct ActivityDayRibbon: View {
         }
         guard let hovered else { return nil }
         return Self.callout(of: hovered, color: ActivityInk.series(ribbon.tint(ofSeries: hovered.series)), calendar: calendar)
+    }
+
+    /// An event's hover: its title and time, and what happened during it.
+    static func callout(of event: CalendarBandItem, ribbon: ActivityRibbon, stretches: [FocusActivitySegment],
+                        now: Date) -> ActivityCallout {
+        let during = CalendarBand.during(DateInterval(start: event.start, end: max(event.start, event.end)),
+                                         stretches: stretches, away: ribbon.away.map { ($0.name, $0.interval) }, now: now)
+        return ActivityCallout(title: CalendarBand.hoverText(event), rows: [], footnote: during)
     }
 
     static func callout(of block: ActivityRibbon.Block, color: Color, calendar: Calendar = .current) -> ActivityCallout {

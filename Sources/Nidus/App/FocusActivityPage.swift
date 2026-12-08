@@ -366,7 +366,8 @@ struct FocusActivityPage: View {
             .activitySectionAnchor(.day, tracker: tracker)
             ActivityDayRibbon(ribbon: ribbon, calendar: calendar, openSession: { id in
                 selectedSession = sessions.first { $0.id == id }
-            }, calendarBand: calendarBandState, awayActions: awayActions(for: ribbon))
+            }, calendarBand: calendarBandState, awayActions: awayActions(for: ribbon),
+               stretches: scope.stretches, now: effectiveNow)
             .padding(.vertical, 8)
         }
     }
