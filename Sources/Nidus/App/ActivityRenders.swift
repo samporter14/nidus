@@ -108,6 +108,63 @@ extension NidusModel {
         recorder.store.enqueue(.write(log))
     }
 
+    /// A fictional, fragmented today: about a thousand stretches, most of
+    /// them under half a minute (page changes in a browser, glances at chat
+    /// and mail between longer runs of writing), the way a real day with
+    /// page names on looks. For the ribbon renders; replaces the seeded today.
+    @discardableResult
+    func seedFragmentedDay() -> Int {
+        guard Demo.isActive, let recorder = controller?.activityRecorder else { return 0 }
+        let date = Calendar.current.startOfDay(for: Date())
+        var log = ActivityDayLog(day: ActivityDayLog.key(for: date, calendar: .current))
+        let sinceMidnight = Date().timeIntervalSince(date) / 3600
+        let squeeze = min(1, max(0.2, (sinceMidnight - 0.5) / 19))
+        let word = ("com.microsoft.Word", "Microsoft Word"), safari = ("com.apple.Safari", "Safari")
+        let chrome = ("com.google.Chrome", "Google Chrome"), mail = ("com.apple.mail", "Mail")
+        let slack = ("com.tinyspeck.slackmacgap", "Slack"), messages = ("com.apple.MobileSMS", "Messages")
+        let science = ("com.anthropic.operon", "Claude Science")
+        let sites = ["nature.com", "pubmed.ncbi.nlm.nih.gov", "biorxiv.org", "uniprot.org", "claude.ai", "reddit.com"]
+        // A fixed sequence, so every render draws the same day.
+        var seed: UInt64 = 0x5EED
+        func roll(_ n: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(n))
+        }
+        var clock = 8.5 * 3600.0
+        let end = 18.5 * 3600.0
+        var count = 0
+        while clock < end {
+            let pick = roll(100)
+            let app: (String, String)
+            var site: String? = nil, title: String? = nil
+            let seconds: Double
+            switch pick {
+            case 0..<30:
+                app = word; title = ["Specific Aims", "Manuscript · Results", "Manuscript · Discussion"][roll(3)]
+                seconds = Double(20 + roll(160))
+            case 30..<55:
+                app = roll(2) == 0 ? safari : chrome; site = sites[roll(sites.count)]
+                title = "A fictional page \(roll(40))"; seconds = Double(3 + roll(40))
+            case 55..<70: app = slack; seconds = Double(2 + roll(18))
+            case 70..<80: app = messages; seconds = Double(2 + roll(12))
+            case 80..<90: app = mail; seconds = Double(4 + roll(30))
+            default: app = science; title = "Interpreting the pilot results"; seconds = Double(30 + roll(200))
+            }
+            let start = date.addingTimeInterval(clock * squeeze)
+            let stop = min(date.addingTimeInterval(min(clock + seconds, end) * squeeze), Date())
+            clock += seconds
+            guard stop > start else { continue }
+            count += 1
+            log.add(FocusActivitySegment(start: start, end: stop, appID: app.0, appName: app.1, site: site, title: title,
+                                         continuity: count))
+        }
+        recorder.store.enqueue(.write(log))
+        recorder.store.flush()
+        controller?.bumpActivityDayVersion()
+        objectWillChange.send()
+        return count
+    }
+
     /// A fictional coding day for today, for the projects render: one
     /// project in Xcode and a terminal, another in VS Code. Replaces the
     /// seeded today, so it runs after every other Activity render.
@@ -197,6 +254,13 @@ extension RenderSurfaces {
         await renderAllowances(model: model, in: directory)
         // The calendar band, time away on the ribbon and its list (0.8): fictional values only.
         await renderCalendarActivity(model: model, in: directory)
+        // A fragmented day (0.8.1), by app and by category: last, as it replaces today.
+        print("FRAGMENTED stretches: \(model.seedFragmentedDay())")
+        model.activityRibbonByCategory = false
+        await shoot(FocusActivityPage(model: model), width: 640, height: 900, name: "activity-fragmented", in: directory)
+        model.activityRibbonByCategory = true
+        await shoot(FocusActivityPage(model: model), width: 640, height: 900, name: "activity-fragmented-category", in: directory)
+        model.activityRibbonByCategory = false
     }
 }
 
@@ -303,5 +367,9 @@ extension RenderSurfaces {
         await shoot(popover(), width: 440, name: "break", in: directory)
         await renderCategoryTargetPopover(model: model, in: directory)
         await renderAllowancePopover(model: model, in: directory)
+        // A fragmented day (0.8.1): last, as it replaces today.
+        model.runHarnessScenario("idle")
+        model.seedFragmentedDay()
+        await shoot(popover(), width: 440, name: "idle-fragmented", in: directory)
     }
 }
