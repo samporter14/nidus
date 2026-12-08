@@ -137,6 +137,37 @@ list app actions, but that's untested here.
 For a keyboard shortcut, make a shortcut that runs Start Focus (or Toggle
 Focus). Then open the shortcut's details and give it a key.
 
+## Focus filter
+
+In System Settings → Focus, choose a Focus, then Focus Filters → Add Filter →
+Nidus. The filter has two choices:
+
+- **Setup.** Turning that Focus on starts the setup, whole (see above).
+- **Use what Nidus has ticked.** Turning that Focus on starts what the
+  popover has ticked, with its mode and project, open-ended: it runs until
+  the Focus turns off, with no break. If Strict mode is on in Settings it
+  takes the popover's length instead, since the filter never ends a strict
+  session. With nothing ticked it starts nothing.
+
+A setup picked as well wins over the switch. With neither, the filter does
+nothing when the Focus turns on.
+
+Turning the Focus off ends the session the filter started. If that session
+ran its length into a break, it ends the break, so nothing starts after it,
+or the session that followed the break. It never ends a strict session or one
+you started yourself, and it does nothing if a session or a break was already
+on when the Focus turned on. The filter's note of its session is kept in
+Nidus's preferences, so this holds across a quit and relaunch.
+
+Each time macOS runs the filter, Nidus writes one line to the system log
+(subsystem `local.sam.nidus`, category `focusFilter`): on or off, which
+choice, and what it did. Setup names are not logged. macOS 26.5 is reported to
+have stopped running Focus filters at all; the log shows whether it ran:
+
+```
+log show --last 1h --predicate 'subsystem == "local.sam.nidus" AND category == "focusFilter"'
+```
+
 ## Links
 
 | Link | Does |

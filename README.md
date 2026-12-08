@@ -352,10 +352,13 @@ keyboard shortcut, make a shortcut that runs Start Focus or Toggle Focus and
 give it a key in its details.
 
 **Focus modes.** In System Settings → Focus, choose a Focus, then Focus
-Filters → Add Filter → Nidus, and pick a setup. Turning that Focus on starts
-the setup (unless a session or break is already on); turning it off ends the
-session it started, unless it's strict. A session you started yourself is
-never ended by a Focus.
+Filters → Add Filter → Nidus, and pick a setup or turn on Use what Nidus has
+ticked. Turning that Focus on starts the setup, or what the popover has ticked
+until the Focus turns off (unless a session or break is already on); turning
+it off ends the session it started, the break after it and the session after
+that break, unless it's strict. A session you started yourself is never ended
+by a Focus. [docs/automation.md](docs/automation.md#focus-filter) has the
+details.
 
 **Widgets and Control Center.** Add the Nidus widget to the desktop or
 Notification Center: it shows your goal and the time left, the break, or your
@@ -438,6 +441,19 @@ Fixes and polish after a review of 0.8.0:
   day card, Track all day and the calendar band.
 - Last week's recap comes back if a session start swept it away.
 - Threads and Max are blocked at their new addresses.
+- The popover's blocks line opens a menu to change what this session blocks.
+- Activity export adds category, counts as, bundle id, kind and local start
+  time; the week's change compares finished days while today is shown; apps
+  with no bundle identifier are recorded; "until 5pm" typed after 5 PM says
+  tomorrow.
+- A calmer day ribbon on fragmented days; "Counted as Work: …" says why in the
+  Count as menu; a calendar event's callout says what you did during it.
+- Activity follows a time-zone change, and its summaries are worked out off
+  the main thread.
+- Nothing starts focusing behind the lock screen, and an open-ended session
+  across a quit doesn't count the hours Nidus wasn't running.
+- A Focus filter can start what Nidus has ticked, until the Focus turns off,
+  and turning the Focus off also ends the break and session after it.
 
 ## Install
 
