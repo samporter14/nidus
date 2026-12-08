@@ -377,6 +377,11 @@ final class FocusController: ObservableObject {
         isScreenLocked = false
         activityRecorder.screenDidUnlock()
         engine.systemDidWake()
+        // Sweeps were held while locked: catch up now.
+        if enforcing != nil {
+            sweepBrowsers()
+            appBlocker.sweep()
+        }
     }
     func skipBreak() {
         now = Date()
@@ -491,12 +496,14 @@ final class FocusController: ObservableObject {
         // Every second while a browser is in front, every few otherwise (a
         // switch to one sweeps at once, see start()). The countdown and the
         // rest of this tick still run each second.
-        if enforcing != nil,
+        // Behind the lock screen nothing can be opened, so nothing is
+        // swept; the unlock sweeps at once (screenDidUnlock).
+        if enforcing != nil, !isScreenLocked,
            Self.browserSweepIsDue(now: now, lastSweep: lastBrowserSweepAt,
                                   frontmostIsBrowser: Self.isBrowser(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)) {
             sweepBrowsers()
         }
-        sweepApps()
+        if !isScreenLocked { sweepApps() }
         ticksSinceCheckpoint += 1
         if ticksSinceCheckpoint >= 15 {
             ticksSinceCheckpoint = 0

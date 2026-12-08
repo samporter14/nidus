@@ -902,6 +902,9 @@ final class SessionEngine {
     /// Saves the session with its focused time so far.
     func checkpoint() {
         guard var session, let elapsed else { return }
+        // Paused (by hand, sleep or the lock screen): the clock hasn't
+        // moved and nothing needs writing, unless a save failed.
+        if session.seenElapsed == elapsed, !saveFailed { return }
         session.seenElapsed = elapsed
         self.session = session
         save()
