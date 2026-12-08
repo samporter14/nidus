@@ -62,10 +62,11 @@ struct GoalLengthClause: Equatable, Sendable {
     }
 
     /// What the chip under the goal says: "45 min" or "Until 3:30 PM".
-    func lengthLabel(locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+    func lengthLabel(now: Date = Date(), locale: Locale = .autoupdatingCurrent,
+                     timeZone: TimeZone = .autoupdatingCurrent) -> String {
         switch length {
         case .minutes(let minutes): return FocusFormat.duration(minutes: minutes)
-        case .until(let target): return "Until " + FocusFormat.clockTime(target, locale: locale, timeZone: timeZone)
+        case .until(let target): return FocusFormat.until(target, now: now, locale: locale, timeZone: timeZone)
         }
     }
 }
