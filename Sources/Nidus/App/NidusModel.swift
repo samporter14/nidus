@@ -141,6 +141,7 @@ final class NidusModel: NSObject, ObservableObject {
         // A demo or render draws sample sessions and breaks, some with rules
         // of their own: none of them may quit an app or ask a browser.
         controller.blocksNothing = Demo.isActive
+        if !Demo.isActive { controller.lockedAtLaunch = FocusController.screenIsLockedNow }
         applyPresetUpdates()
         resumeNotes = ResumeNoteStore(url: host.environment.containerDirectory.appendingPathComponent(ResumeNoteStore.fileName))
         Self.removePlaqueLeftovers(directory: host.environment.containerDirectory, preferences: host.preferences)

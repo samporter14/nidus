@@ -196,6 +196,16 @@ final class FocusController: ObservableObject {
     private var isScreenLocked = false
     /// The screen is locked: someone may not be there.
     var screenIsLocked: Bool { isScreenLocked }
+    /// Read once, at `start()`. The app sets `FocusController.screenIsLockedNow`;
+    /// tests and renders keep the default.
+    var lockedAtLaunch: () -> Bool = { false }
+
+    /// Whether the login window is over the session right now: one read of
+    /// the session dictionary, no permission and no polling.
+    nonisolated static func screenIsLockedNow() -> Bool {
+        guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (info["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
     /// What macOS broadcasts as the screen locks and unlocks.
     static let screenLockedNotification = Notification.Name("com.apple.screenIsLocked")
     static let screenUnlockedNotification = Notification.Name("com.apple.screenIsUnlocked")
@@ -255,6 +265,9 @@ final class FocusController: ObservableObject {
         applyRecorderSettings()
         activityRecorder.setFocusRunning(engine.isRunning)
         activityRecorder.start()
+        // A launch behind the lock screen (a login item, a relaunch) would
+        // otherwise not know it is locked until the next lock notice.
+        if lockedAtLaunch() { screenDidLock() }
         if FileManager.default.fileExists(atPath: tabsRestoredMarker.path) {
             try? FileManager.default.removeItem(at: tabsRestoredMarker)
             quietsNextSweep = engine.session != nil || engine.isOnBreak
@@ -771,6 +784,10 @@ final class FocusController: ObservableObject {
         // After the session's own surfaces have reacted to the start, so a
         // card about the workspace is not dismissed by them.
         if let (report, plan) = opened { onWorkspaceOpened(report, plan) }
+        // A session that begins behind the lock screen (a schedule, a Focus
+        // filter, a Shortcut, a relaunch) waits for the unlock, as one that
+        // was running when the screen locked does.
+        if event == .started, isScreenLocked { engine.systemWillSleep() }
     }
 
     /// Whether the once-a-second clock is running: only while there is a

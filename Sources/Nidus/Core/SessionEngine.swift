@@ -960,7 +960,10 @@ final class SessionEngine {
     func tick() {
         if let pending = breakState {
             let now = clockNow()
-            guard pending.endsAt <= now else { return }
+            // Behind the lock screen nobody is there to start working: the
+            // break waits for the unlock, and the grace below then starts the
+            // next block or drops it, as after a closed lid.
+            guard pending.endsAt <= now, !isAway() else { return }
             if now.timeIntervalSince(pending.endsAt) <= Self.breakGrace {
                 startAfterBreak(pending)
             } else {
