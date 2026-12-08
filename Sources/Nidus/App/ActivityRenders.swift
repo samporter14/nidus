@@ -257,7 +257,7 @@ extension RenderSurfaces {
         // Why it counts where it does (0.8.1): the Count as menu's lines,
         // drawn as a menu draws them (a real menu can't be drawn offscreen).
         await shoot(CountAsMenuPicture(model: model, items: [
-            ActivityCountTarget(appID: "com.apple.Safari", appName: "Safari", site: "nature.com", url: "https://nature.com/articles/x")!,
+            ActivityCountTarget(appID: "com.apple.Safari", appName: "Safari", site: "nature.com", url: nil)!,
             ActivityCountTarget(appID: "com.microsoft.Word", appName: "Microsoft Word", site: nil, url: nil)!,
             ActivityCountTarget(appID: "com.tinyspeck.slackmacgap", appName: "Slack", site: nil, url: nil)!,
         ]), width: 760, height: 330, name: "countas-why", in: directory)
