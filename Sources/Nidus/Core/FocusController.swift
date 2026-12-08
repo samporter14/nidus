@@ -47,6 +47,14 @@ final class FocusController: ObservableObject {
     private(set) var isTicking = false
     /// Browsers Nidus may not script, so Settings can say so.
     @Published private(set) var browserAccess: [String: AppleEventError] = [:]
+    /// Browsers whose tab read failed (timed out or errored) this many
+    /// sweeps in a row: nothing in them is being checked, so they are not
+    /// listed as watched. Three rides out a browser busy for a moment.
+    nonisolated static let readFailuresBeforeNotAnswering = 3
+    @Published private(set) var notAnsweringBrowsers: Set<String> = []
+    private var browserReadFailures: [String: Int] = [:]
+    /// A sweep has come back since launch, so `browserAccess` says something.
+    private(set) var browsersSwept = false
 
     /// Blocked apps that were asked to quit and are still running (bundle ID to
     /// name), found by the periodic sweep. Empty when nothing is enforcing.
@@ -574,6 +582,21 @@ final class FocusController: ObservableObject {
     /// tick is the 1 s cadence), the first time of a session (`lastSweep` nil),
     /// and otherwise once `idleBrowserSweepEvery` has passed. A clock that moved
     /// back sweeps too. The half second absorbs timer jitter.
+    /// Each browser's run of failed tab reads after one more sweep: a
+    /// timeout or other failure adds one, anything else (an answer, not
+    /// running, a permission answer) ends the run.
+    nonisolated static func countingReadFailures(_ previous: [String: Int],
+                                                 access: [String: AppleEventError]) -> [String: Int] {
+        var next: [String: Int] = [:]
+        for (id, error) in access {
+            switch error {
+            case .timedOut, .failed: next[id] = (previous[id] ?? 0) + 1
+            default: break
+            }
+        }
+        return next
+    }
+
     nonisolated static func browserSweepIsDue(now: Date, lastSweep: Date?, frontmostIsBrowser: Bool) -> Bool {
         guard let lastSweep else { return true }
         if frontmostIsBrowser { return true }
@@ -928,7 +951,11 @@ final class FocusController: ObservableObject {
 
     private func finishSweep(redirected: [String], access: [String: AppleEventError], generation: Int) {
         sweepInFlight = false
+        browsersSwept = true
         if browserAccess != access { browserAccess = access }
+        browserReadFailures = Self.countingReadFailures(browserReadFailures, access: access)
+        let failing = Set(browserReadFailures.filter { $0.value >= Self.readFailuresBeforeNotAnswering }.keys)
+        if notAnsweringBrowsers != failing { notAnsweringBrowsers = failing }
         guard Self.sweepIsCurrent(asked: generation, now: sweepGeneration) else {
             // Judged by old rules or for an ended session: counting it would
             // credit this session (or none) with another's blocks, and it

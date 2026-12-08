@@ -73,13 +73,16 @@ struct ProtectionStatus: Equatable, Sendable {
     var noPermission: [String] = []
     /// Running browsers Nidus can't watch, and not blocked as apps.
     var unwatched: [String] = []
+    /// Known browsers whose tab reads keep failing: nothing in them is
+    /// being checked right now.
+    var notAnswering: [String] = []
     /// Blocked apps that are still running after being asked to quit.
     var refused: [String] = []
     /// Whether the session blocks any websites at all.
     var blocksWebsites = true
 
     /// Nothing is slipping through.
-    var isComplete: Bool { noPermission.isEmpty && unwatched.isEmpty && refused.isEmpty }
+    var isComplete: Bool { noPermission.isEmpty && unwatched.isEmpty && notAnswering.isEmpty && refused.isEmpty }
 
     /// The line: what's wrong first, else what's covered.
     var line: String {
@@ -87,6 +90,9 @@ struct ProtectionStatus: Equatable, Sendable {
         if blocksWebsites {
             if !noPermission.isEmpty { parts.append("No permission for \(Self.list(noPermission))") }
             if !unwatched.isEmpty { parts.append("Sites not blocked in \(Self.list(unwatched))") }
+            if !notAnswering.isEmpty {
+                parts.append("\(Self.list(notAnswering)) \(notAnswering.count == 1 ? "isn\u{2019}t" : "aren\u{2019}t") answering")
+            }
         }
         if !refused.isEmpty { parts.append("\(Self.list(refused)) wouldn\u{2019}t quit") }
         if !parts.isEmpty { return parts.joined(separator: " \u{00B7} ") }

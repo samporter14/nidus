@@ -56,7 +56,7 @@ final class ProtectionFeedback: ObservableObject {
             return
         }
         let keys = model.protectionIssues.map(\.id)
-        let fresh = memory.nextWarnings(for: keys)
+        let fresh = nextWarnings(for: keys)
         guard !fresh.isEmpty else {
             pending?.cancel()
             pending = nil
@@ -70,6 +70,17 @@ final class ProtectionFeedback: ObservableObject {
             self.pending = nil
             self.presentIfRelevant()
         }
+    }
+
+    /// The memory's next warnings, with the gaps that closed, and what it
+    /// forgot written back.
+    private func nextWarnings(for keys: [String]) -> [String] {
+        let before = memory.acknowledged
+        let fresh = memory.nextWarnings(for: keys, resolved: model?.resolvedProtectionKeys ?? [])
+        if memory.acknowledged != before {
+            model?.host?.preferences.setValueQuietly(memory.acknowledged, forKey: Self.acknowledgementKey)
+        }
+        return fresh
     }
 
     func acknowledgeCurrent() {
@@ -86,7 +97,7 @@ final class ProtectionFeedback: ObservableObject {
     private func presentIfRelevant() {
         guard let model, let host = model.host, model.isActive, model.engine?.enforcement != nil else { return }
         let issues = model.protectionIssues
-        let keys = memory.nextWarnings(for: issues.map(\.id))
+        let keys = nextWarnings(for: issues.map(\.id))
         guard !keys.isEmpty else { return }
         let names = issues.filter { keys.contains($0.id) }.map(\.name)
         let title = "Sites aren’t blocked in \(ProtectionStatus.list(names))"
@@ -148,6 +159,16 @@ extension NidusModel {
                                                           blockedAsApp: { AppBlocker.isBlocked($0, under: enforcement.appMode) })
         issues += unsupported.map { .init(bundleID: $0, name: names[$0] ?? UncoveredBrowsers.named[$0] ?? $0, kind: .unsupported) }
         return issues
+    }
+
+    /// Permission gaps known to be closed: a known browser that is running
+    /// and whose last tab read answered. Its consent and denied warnings
+    /// may come again if the permission is lost later.
+    var resolvedProtectionKeys: [String] {
+        guard let controller, controller.browsersSwept else { return [] }
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        return BrowserProfile.known.filter { running.contains($0.bundleID) && controller.browserAccess[$0.bundleID] == nil }
+            .flatMap { browser in [ProtectionIssue.Kind.consent, .denied].map { "\($0.rawValue):\(browser.bundleID)" } }
     }
 
     func openProtectionFixes() {

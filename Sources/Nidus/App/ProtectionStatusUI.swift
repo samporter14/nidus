@@ -25,6 +25,8 @@ extension NidusModel {
             && !AppBlocker.isBlocked(browser.bundleID, under: enforcement.appMode) {
             switch controller.browserAccess[browser.bundleID] {
             case .notPermitted?, .needsConsent?: status.noPermission.append(browser.shortName)
+            case .timedOut?, .failed? where controller.notAnsweringBrowsers.contains(browser.bundleID):
+                status.notAnswering.append(browser.shortName)
             default: status.watched.append(browser.shortName)
             }
         }
