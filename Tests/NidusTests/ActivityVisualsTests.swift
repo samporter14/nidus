@@ -268,9 +268,11 @@ import Testing
 
     // MARK: Week at a glance
 
-    private func week(ending day: Int, month: Int = 11, _ stretches: [FocusActivitySegment]) -> ActivityWeek {
+    /// A finished range unless `today` says otherwise.
+    private func week(ending day: Int, month: Int = 11, today: Date? = nil, _ stretches: [FocusActivitySegment]) -> ActivityWeek {
         let digest = ActivityDayDigest(stretches: stretches, categorizer: categorizer, calendar: calendar)
-        return ActivityWeek(ending: date(day, month: month), byDay: digest.byDay, categorizer: categorizer, calendar: calendar)
+        return ActivityWeek(ending: date(day, month: month), byDay: digest.byDay, categorizer: categorizer, calendar: calendar,
+                            today: today ?? date(day + 1, month: month, 12))
     }
 
     @Test func theWeekIsSevenDaysEndingOnTheLast() {
@@ -301,6 +303,32 @@ import Testing
         #expect(work?.thisWeek == 5400)
         #expect(work?.lastWeek == 5400)
         #expect(work?.change == 0)
+    }
+
+    @Test func whileTodayIsShownTheChangeComparesTheFinishedDays() {
+        // Nov 5 is today, at noon. This week: Oct 30 to Nov 5; the change
+        // reads Oct 30 to Nov 4 against Oct 23 to Oct 28.
+        let shown = week(ending: 5, today: date(5, 12), [
+            stretch(date(5, 9), date(5, 11)),                                    // today: shown, not compared
+            stretch(date(4, 9), date(4, 10)),                                    // compared
+            stretch(date(28, month: 10, 9), date(28, month: 10, 10)),            // the matching day last week
+            stretch(date(29, month: 10, 9), date(29, month: 10, 13)),            // today's match last week: left out
+        ])
+        #expect(shown.comparesFinishedDays)
+        let work = shown.deltas.first { $0.id == ActivityCategorizer.workID }
+        #expect(work?.thisWeek == 10800, "the total still shows all seven days")
+        #expect(work?.compared == 3600)
+        #expect(work?.lastWeek == 3600)
+        #expect(work?.changeText == "Same", "not hours down because today isn't over")
+        #expect(ActivityWeek.inProgressCaption.contains("against the same days the week before"))
+    }
+
+    @Test func aFinishedRangeComparesSevenWithSeven() {
+        let shown = week(ending: 5, [stretch(date(5, 9), date(5, 11)), stretch(date(29, month: 10, 9), date(29, month: 10, 13))])
+        #expect(!shown.comparesFinishedDays)
+        let work = shown.deltas.first { $0.id == ActivityCategorizer.workID }
+        #expect(work?.compared == 7200)
+        #expect(work?.lastWeek == 14400)
     }
 
     @Test func timeBeforeLastWeekIsLeftOut() {

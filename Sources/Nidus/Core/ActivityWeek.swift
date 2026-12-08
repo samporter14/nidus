@@ -32,9 +32,25 @@ struct ActivityWeek: Equatable, Sendable {
         let id: String
         let name: String
         let tint: Int
+        /// All seven days shown, today too.
         let thisWeek: TimeInterval
+        /// The days compared against: seven, or six when today is shown.
         let lastWeek: TimeInterval
-        var change: TimeInterval { thisWeek - lastWeek }
+        /// This week's side of the comparison: `thisWeek`, less today while
+        /// today is unfinished.
+        let compared: TimeInterval
+
+        init(id: String, name: String, tint: Int, thisWeek: TimeInterval, lastWeek: TimeInterval,
+             compared: TimeInterval? = nil) {
+            self.id = id
+            self.name = name
+            self.tint = tint
+            self.thisWeek = thisWeek
+            self.lastWeek = lastWeek
+            self.compared = compared ?? thisWeek
+        }
+
+        var change: TimeInterval { compared - lastWeek }
 
         /// Under a minute either way isn't a change worth reading.
         var changeText: String {
@@ -49,6 +65,13 @@ struct ActivityWeek: Equatable, Sendable {
     let deltas: [Delta]
     /// Whether the seven days before hold anything to compare against.
     let hasLastWeek: Bool
+    /// The last day shown is today, unfinished: the change compares the six
+    /// finished days with the same six days the week before, so the column
+    /// doesn't read hours down until evening.
+    let comparesFinishedDays: Bool
+
+    /// Under the totals while today is shown.
+    static let inProgressCaption = "Change: the finished days, against the same days the week before."
 
     var peak: TimeInterval { days.map(\.seconds).max() ?? 0 }
     var isEmpty: Bool { peak <= 0 }
@@ -63,7 +86,8 @@ struct ActivityWeek: Equatable, Sendable {
         return (0..<count).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: end) }
     }
 
-    init(ending last: Date, byDay: [String: [String: TimeInterval]], categorizer: ActivityCategorizer, calendar: Calendar) {
+    init(ending last: Date, byDay: [String: [String: TimeInterval]], categorizer: ActivityCategorizer, calendar: Calendar,
+         today: Date = Date()) {
         let name = { (id: String) in categorizer.label(of: id).name }
         let rank = { (id: String) -> Int in categorizer.order(of: id) ?? Int.max }
         let tint = { (id: String) -> Int in categorizer.tint(of: id) }
@@ -83,9 +107,14 @@ struct ActivityWeek: Equatable, Sendable {
                 .map { Part(id: $0.key, name: name($0.key), tint: tint($0.key), seconds: $0.value) }
             return Day(key: day.key, date: day.date, parts: parts)
         }
-        let now = totals(shown), then = totals(earlier)
+        let inProgress = calendar.isDate(last, inSameDayAs: today)
+        comparesFinishedDays = inProgress
+        let now = totals(shown)
+        let compared = inProgress ? totals(shown.dropLast()) : now
+        let then = totals(inProgress ? earlier.dropLast() : earlier)
         deltas = Set(now.keys).union(then.keys)
-            .map { Delta(id: $0, name: name($0), tint: tint($0), thisWeek: now[$0] ?? 0, lastWeek: then[$0] ?? 0) }
+            .map { Delta(id: $0, name: name($0), tint: tint($0), thisWeek: now[$0] ?? 0, lastWeek: then[$0] ?? 0,
+                         compared: compared[$0] ?? 0) }
             .sorted { a, b in
                 if a.thisWeek != b.thisWeek { return a.thisWeek > b.thisWeek }
                 if a.lastWeek != b.lastWeek { return a.lastWeek > b.lastWeek }

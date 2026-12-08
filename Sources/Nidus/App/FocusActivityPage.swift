@@ -708,7 +708,8 @@ struct FocusActivityPage: View {
         guard !Task.isCancelled else { return }
         if digest.heatmap != displayedHeatmap { displayedHeatmap = digest.heatmap }
         if !digestLoaded { digestLoaded = true }
-        let shown = ActivityWeek(ending: request.weekEnd, byDay: digest.byDay, categorizer: categorizer, calendar: calendar)
+        let shown = ActivityWeek(ending: request.weekEnd, byDay: digest.byDay, categorizer: categorizer, calendar: calendar,
+                                 today: effectiveNow)
         if shown != displayedWeek { displayedWeek = shown }
         if trending {
             let trends = ActivityTrends(ending: request.weekEnd, byDay: digest.byDay, categorizer: categorizer, calendar: calendar)
