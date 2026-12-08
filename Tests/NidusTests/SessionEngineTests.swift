@@ -270,6 +270,19 @@ struct PersistenceTests {
         #expect(engine.lastPlan == plan(25))
     }
 
+    @Test func aDeadlinePassedWhileAwayEndsAtTheDeadline() {
+        let h = Harness()
+        let start = h.clock.now
+        h.engine.start(plan(25))
+        h.clock.advance(3 * 24 * 60 * minute)
+
+        let (_, events) = h.relaunch()
+        guard case .ended(.expiredWhileAway, let final)? = events.last else {
+            Issue.record("expected expiredWhileAway, got \(events.all)"); return
+        }
+        #expect(final.endedAt == start.addingTimeInterval(25 * minute), "not the relaunch three days later")
+    }
+
     @Test func aSleepPauseMissedByARelaunchResumes() {
         let h = Harness()
         h.engine.start(plan(25))

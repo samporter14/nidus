@@ -199,21 +199,41 @@ final class FocusHistory {
     let url: URL
     private(set) var sessions: [SessionEntry] = []
     private let writer: HistoryFileWriter
+    /// The file is there but could not be read (permissions, a sync client
+    /// holding it, a disk error). Nothing is written over it until a read
+    /// succeeds: saving would replace every session with this launch's.
+    private(set) var awaitingRead = false
 
     init(url: URL) {
         self.url = url
         writer = HistoryFileWriter(url: url)
-        guard let data = try? Data(contentsOf: url) else { return }
+        load()
+    }
+
+    /// Reads the file. No file: an empty history. A file that can't be
+    /// read: wait (see `awaitingRead`). A file that isn't one Nidus can
+    /// read: put aside, intact, so starting empty writes over nothing.
+    private func load() {
+        guard let data = try? Data(contentsOf: url) else {
+            awaitingRead = FileManager.default.fileExists(atPath: url.path)
+            return
+        }
+        awaitingRead = false
         if let file = try? JSONDecoder().decode(File.self, from: data) {
-            sessions = file.sessions
+            // Sessions recorded while the file couldn't be read come after
+            // the ones it held.
+            let known = Set(file.sessions.map(\.id))
+            sessions = file.sessions + sessions.filter { !known.contains($0.id) }
+            if sessions.count > Self.limit { sessions.removeFirst(sessions.count - Self.limit) }
         } else {
-            // Not a history file Nidus can read. Starting empty would write
-            // over it at the next session, so it is put aside first, intact.
             Self.setAside(url)
         }
     }
 
     deinit { writer.flush() }
+
+    /// Waits for queued writes, for tests.
+    func flushForTests() { writer.flush() }
 
     /// Renames an unreadable file to `history.unreadable-<time>.json` beside it.
     nonisolated static func setAside(_ url: URL, now: Date = Date()) {
@@ -271,10 +291,17 @@ final class FocusHistory {
 
     func clear() {
         sessions.removeAll()
+        awaitingRead = false
         writer.enqueue(.remove)
     }
 
     private func save() {
+        if awaitingRead {
+            // Try the read again first; while it still fails, the new
+            // sessions stay in memory and the file is left alone.
+            load()
+            guard !awaitingRead else { return }
+        }
         writer.enqueue(.write(sessions))
     }
 

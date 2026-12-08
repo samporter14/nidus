@@ -144,3 +144,38 @@ struct AwayKeepsBlockingTests {
         controller.stop()
     }
 }
+
+@MainActor
+@Suite("History: a file that can't be read is not written over")
+struct HistoryUnreadableTests {
+    @Test func aSessionWaitsUntilTheFileCanBeReadAgain() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("unreadable-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let old = StatsTests.entry(0, minutes: 25)
+        let seed = FocusHistory(url: url)
+        seed.append(old)
+        seed.flushForTests()
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+
+        let history = FocusHistory(url: url)
+        #expect(history.awaitingRead)
+        let new = StatsTests.entry(1, minutes: 30)
+        history.append(new)
+        history.flushForTests()
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        #expect(FocusHistory(url: url).sessions.map(\.id) == [old.id], "the file was left alone")
+
+        // Readable again: the next save reads it first and keeps both.
+        history.setFinished(new.id, true)
+        history.flushForTests()
+        #expect(!history.awaitingRead)
+        #expect(FocusHistory(url: url).sessions.map(\.id) == [old.id, new.id])
+    }
+
+    @Test func noFileIsAnEmptyHistory() {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("absent-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let history = FocusHistory(url: url)
+        #expect(!history.awaitingRead && history.sessions.isEmpty)
+    }
+}

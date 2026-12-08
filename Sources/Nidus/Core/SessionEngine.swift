@@ -1070,6 +1070,11 @@ final class SessionEngine {
     private func finish(_ reason: SessionEndReason, undoable: Bool = false) {
         guard var ended = session else { return }
         ended.endedAt = now()
+        // One that ran out while Nidus was closed ended at its deadline, not
+        // at the relaunch, which can be days later.
+        if reason == .expiredWhileAway, case .running(let deadline) = ended.phase, let endedAt = ended.endedAt {
+            ended.endedAt = min(deadline, endedAt)
+        }
         ended.focusedTime = reason == .expiredWhileAway ? ended.seenElapsed : (elapsed ?? 0)
         // Ending early can be taken back, except in a strict session (its end
         // gate is unchanged) and in a sequence (ending a block ends the run,
