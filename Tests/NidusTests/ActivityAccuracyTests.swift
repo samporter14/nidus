@@ -166,6 +166,29 @@ import Testing
         #expect(key(overrides) != key(ActivityOverrides()))
     }
 
+    @Test func theSummaryBuiltOffTheMainActorMatchesTheScope() async {
+        var overrides = ActivityOverrides()
+        overrides.set(.work, appID: "id.Word", site: nil)
+        let interval = DateInterval(start: at(0), end: at(24))
+        let key = ActivityCacheKey(version: 0, dayVersion: 0, start: interval.start, end: interval.end, projectID: nil,
+                                   focusOnly: false, excluded: [], work: FocusCategory.workSeed, categories: [],
+                                   overrides: overrides, categoryFilter: ActivityCategorizer.workID)
+        let logs = [log([stretch(9, 11), stretch(11, 11.5, app: "Feed")])]
+        let cal = calendar
+        let summary = await Task.detached {
+            ActivitySummary(reusing: nil, built: (logs, nil), sessions: [], allSessions: [], narrowed: false,
+                            key: key, filter: ActivityCategorizer.workID, calendar: cal)
+        }.value
+        let scope = ActivityScope(logs: logs, sessions: [], awayFrom: key.categorizer, calendar: cal)
+        #expect(summary.categories == scope.categoryTotals(using: key.categorizer))
+        #expect(summary.categories.first?.id == ActivityCategorizer.workID)
+        #expect(summary.filtered?.observed == scope.totals(in: ActivityCategorizer.workID, using: key.categorizer, calendar: cal).observed)
+        #expect(summary.scope.stretches.count == 2, "a single day keeps its stretches for the ribbon")
+        let reused = ActivitySummary(reusing: summary.scope, built: nil, sessions: [], allSessions: [], narrowed: false,
+                                     key: key, filter: nil, calendar: cal)
+        #expect(reused.categories == summary.categories && reused.filtered == nil)
+    }
+
     @Test func onlyARangeContainingTodayFollowsTheDaySave() {
         let now = at(12)
         let today = DateInterval(start: at(0), end: at(24))

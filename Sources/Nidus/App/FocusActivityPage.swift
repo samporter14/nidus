@@ -43,6 +43,8 @@ struct FocusActivityPage: View {
     @State private var focusOnly = false
     @State private var displayedSessions: [SessionEntry] = []
     @State private var displayedScope = ActivityScope(logs: [], sessions: [])
+    /// The day ribbon and what it was built from (dayRibbon).
+    @State private var keptRibbon: (key: RibbonKey, ribbon: ActivityRibbon)?
     @State private var displayedLoadKey: ActivityCacheKey?
     @State private var displayedProjects: [ActivityProjectChoice] = []
     /// Worked out in `reload`, not in `body`, so a redraw doesn't redo it.
@@ -339,13 +341,40 @@ struct FocusActivityPage: View {
             + CategoryTargetProgress.allowanceRows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
     }
 
+    /// What the day ribbon is built from. While it stays the same, hovering,
+    /// pickers and any other redraw reuse the ribbon kept in state instead of
+    /// building it from every stretch again (N6).
+    private struct RibbonKey: Equatable {
+        let load: ActivityCacheKey?
+        let interval: DateInterval
+        let byCategory: Bool
+        let live: ActivityRibbon.Focus?
+        let sessions: [UUID]
+        /// The ribbon reaches to now on today: it moves on by the minute.
+        let minute: Int
+        let labels: [AwayLabel]
+    }
+
     private func dayRibbon(_ scope: ActivityScope, sessions: [SessionEntry]) -> some View {
         let interval = requestedInterval
         let live = filteredLiveFocus.flatMap { interval.intersects(DateInterval(start: $0.start, end: $0.end)) ? $0 : nil }
         let byCategory = model.activityRibbonByCategory
-        let ribbon = ActivityRibbon(stretches: scope.stretches, sessions: sessions, live: live, day: interval,
-                                    now: effectiveNow, colorBy: byCategory ? .category(displayedCategorizer) : .app,
-                                    calendar: calendar, away: scope.awayEntries, awayLabels: model.awayLabels)
+        let key = RibbonKey(load: displayedLoadKey, interval: interval, byCategory: byCategory, live: live,
+                            sessions: sessions.map(\.id), minute: Int(effectiveNow.timeIntervalSinceReferenceDate / 60),
+                            labels: model.awayLabels)
+        let categorizer = displayedCategorizer, now = effectiveNow, labels = model.awayLabels, calendar = calendar
+        let build = {
+            ActivityRibbon(stretches: scope.stretches, sessions: sessions, live: live, day: interval,
+                           now: now, colorBy: byCategory ? .category(categorizer) : .app,
+                           calendar: calendar, away: scope.awayEntries, awayLabels: labels)
+        }
+        let ribbon = keptRibbon.flatMap { $0.key == key ? $0.ribbon : nil } ?? build()
+        return dayRibbonCard(ribbon, scope: scope, sessions: sessions)
+            .task(id: key) { if keptRibbon?.key != key { keptRibbon = (key, ribbon) } }
+    }
+
+    private func dayRibbonCard(_ ribbon: ActivityRibbon, scope: ActivityScope, sessions: [SessionEntry]) -> some View {
+        let byCategory = model.activityRibbonByCategory
         return NidusSettingsCard {
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
@@ -979,13 +1008,14 @@ struct FocusActivityPage: View {
         refreshProjects()
         let narrowed = key.focusOnly || key.projectID != nil
         let inRange: [SessionEntry]
-        let scope: ActivityScope
+        var reused: ActivityScope?
+        var built: (logs: [ActivityDayLog], live: DateInterval?)?
         if !narrowed, let loaded = displayedLoadKey, loaded.scope == key.scope {
             // Only the groups changed (an edit, "Count as", a filter): the
             // same files would give the same scope. A narrowed view isn't
             // reused, since its slice of the live session moves with the clock.
             inRange = displayedSessions
-            scope = displayedScope
+            reused = displayedScope
         } else {
             inRange = sessions.filter { entry in
                 key.start <= entry.start && entry.start < key.end
@@ -1007,26 +1037,27 @@ struct FocusActivityPage: View {
             }
             let live = liveFocus.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
             displayedDayLog = key.includeTimeline ? logs.first { $0.day == days.first } : nil
-            // Only a single day draws the ribbon, so a week or month doesn't
-            // keep a sorted copy of every stretch in it.
-            scope = ActivityScope(logs: logs, sessions: inRange, narrowed: narrowed,
-                                  live: ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: key.projectID) ? live : nil, includeTimeline: key.includeTimeline,
-                                  awayFrom: key.categorizer, calendar: calendar)
+            built = (logs, ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: key.projectID) ? live : nil)
         }
         let categorizer = key.categorizer
         // A filter on a category that has since been deleted is dropped.
         let known = [ActivityCategorizer.workID, ActivityCategorizer.uncategorizedID] + key.categories.map(\.id)
         let filter = key.categoryFilter.flatMap { known.contains($0) ? $0 : nil }
+        // Walking every stretch of a week or a month takes a moment; it runs
+        // off the main actor, which keeps drawing, and the page takes the
+        // result when it is ready (N6).
+        let summary = await Task.detached(priority: .userInitiated) { [calendar, sessions] in
+            ActivitySummary(reusing: reused, built: built, sessions: inRange, allSessions: sessions, narrowed: narrowed,
+                            key: key, filter: filter, calendar: calendar)
+        }.value
+        guard !Task.isCancelled else { return }
         displayedSessions = inRange
-        displayedInsights = ActivityProjectInsights.summaries(sessions: sessions, interval: DateInterval(start: key.start, end: key.end),
-                                                              calendar: calendar)
-        displayedScope = scope
+        displayedInsights = summary.insights
+        displayedScope = summary.scope
         displayedCategorizer = categorizer
-        displayedCategories = scope.categoryTotals(using: categorizer)
-        displayedUncategorized = ActivityUncategorized.items(stretches: scope.categoryStretches,
-                                                             rows: scope.categoryRows.map(\.row),
-                                                             using: categorizer, overrides: key.overrides)
-        displayedFiltered = filter.map { scope.totals(in: $0, using: categorizer, calendar: calendar) }
+        displayedCategories = summary.categories
+        displayedUncategorized = summary.uncategorized
+        displayedFiltered = summary.filtered
         if filter != key.categoryFilter { categoryFilter = nil }
         displayedLoadKey = key
     }
@@ -1054,7 +1085,33 @@ struct FocusActivityPage: View {
     }
 }
 
-struct ActivityCacheKey: Equatable {
+/// What `reload` works out for the page, built off the main actor.
+struct ActivitySummary: Sendable {
+    let scope: ActivityScope
+    let categories: [ActivityCategoryTotal]
+    let uncategorized: [ActivityUncategorizedItem]
+    let filtered: ActivityTotals?
+    let insights: [ActivityProjectInsight]
+
+    /// The scope is `reusing` when only the groups changed, else built from
+    /// `built`'s day files. Only a single day keeps its stretches for the
+    /// ribbon, so a week or month doesn't hold a sorted copy of every one.
+    init(reusing: ActivityScope?, built: (logs: [ActivityDayLog], live: DateInterval?)?, sessions: [SessionEntry],
+         allSessions: [SessionEntry], narrowed: Bool, key: ActivityCacheKey, filter: String?, calendar: Calendar) {
+        let categorizer = key.categorizer
+        let scope = reusing ?? ActivityScope(logs: built?.logs ?? [], sessions: sessions, narrowed: narrowed, live: built?.live,
+                                             includeTimeline: key.includeTimeline, awayFrom: categorizer, calendar: calendar)
+        self.scope = scope
+        insights = ActivityProjectInsights.summaries(sessions: allSessions, interval: DateInterval(start: key.start, end: key.end),
+                                                     calendar: calendar)
+        categories = scope.categoryTotals(using: categorizer)
+        uncategorized = ActivityUncategorized.items(stretches: scope.categoryStretches, rows: scope.categoryRows.map(\.row),
+                                                    using: categorizer, overrides: key.overrides)
+        filtered = filter.map { scope.totals(in: $0, using: categorizer, calendar: calendar) }
+    }
+}
+
+struct ActivityCacheKey: Equatable, Sendable {
     let version: Int
     let dayVersion: Int
     let start: Date
@@ -1140,7 +1197,7 @@ private struct ActivityProjectChoice: Identifiable {
     let name: String
 }
 
-struct ActivityProjectInsight: Identifiable {
+struct ActivityProjectInsight: Identifiable, Sendable {
     let projectID: UUID
     let name: String
     let observed: TimeInterval
@@ -1231,7 +1288,7 @@ enum ActivityInk {
     static func app(_ key: String) -> Color { Solanum.series(ActivityTint.app(key)) }
 }
 
-struct ActivityTotals {
+struct ActivityTotals: Sendable {
     var focused: TimeInterval = 0
     var observed: TimeInterval = 0
     var apps: [ActivityRank] = []
@@ -1404,7 +1461,7 @@ extension ActivityTotals {
     }
 }
 
-struct ActivityRank: Identifiable {
+struct ActivityRank: Identifiable, Sendable {
     var id: String
     var name: String
     var seconds: TimeInterval

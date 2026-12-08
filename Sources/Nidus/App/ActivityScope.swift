@@ -10,7 +10,7 @@
 import AppKit
 import Foundation
 
-struct ActivityScope {
+struct ActivityScope: Sendable {
     var totals: ActivityTotals
     /// In time order. What the ribbon draws for a single day; empty when
     /// built without the timeline (`includeTimeline: false`).
