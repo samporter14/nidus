@@ -67,6 +67,20 @@ enum UncoveredBrowsers {
 }
 
 struct ProtectionStatus: Equatable, Sendable {
+    /// Where a running browser is listed.
+    enum BrowserLine: Equatable, Sendable { case noPermission, notAnswering, watched }
+
+    /// A refused or never-asked permission is said at once. A timeout or a
+    /// failed read is said only once it has kept happening (the controller's
+    /// not-answering set): one slow reply is still watched.
+    static func browserLine(access: AppleEventError?, notAnswering: Bool) -> BrowserLine {
+        switch access {
+        case .notPermitted?, .needsConsent?: .noPermission
+        case .timedOut?, .failed?: notAnswering ? .notAnswering : .watched
+        case .notRunning?, nil: .watched
+        }
+    }
+
     /// Known browsers running whose tabs are being watched.
     var watched: [String] = []
     /// Known browsers running that Nidus may not control.

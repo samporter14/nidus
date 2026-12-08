@@ -23,11 +23,11 @@ extension NidusModel {
         status.blocksWebsites = !(enforcement.mode == .block && enforcement.websites.isEmpty)
         for browser in BrowserProfile.known where status.blocksWebsites && runningIDs.contains(browser.bundleID)
             && !AppBlocker.isBlocked(browser.bundleID, under: enforcement.appMode) {
-            switch controller.browserAccess[browser.bundleID] {
-            case .notPermitted?, .needsConsent?: status.noPermission.append(browser.shortName)
-            case .timedOut?, .failed? where controller.notAnsweringBrowsers.contains(browser.bundleID):
-                status.notAnswering.append(browser.shortName)
-            default: status.watched.append(browser.shortName)
+            switch ProtectionStatus.browserLine(access: controller.browserAccess[browser.bundleID],
+                                                notAnswering: controller.notAnsweringBrowsers.contains(browser.bundleID)) {
+            case .noPermission: status.noPermission.append(browser.shortName)
+            case .notAnswering: status.notAnswering.append(browser.shortName)
+            case .watched: status.watched.append(browser.shortName)
             }
         }
         let names = Dictionary(running.compactMap { app in app.bundleIdentifier.map { ($0, app.localizedName ?? $0) } },
