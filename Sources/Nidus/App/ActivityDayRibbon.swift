@@ -338,8 +338,9 @@ struct ActivityDayRibbon: View {
         .accessibilityHidden(true)
     }
 
+    /// Every entry at full size; what doesn't fit goes to a second line.
     private var legend: some View {
-        HStack(spacing: 13) {
+        FlowLayout(spacing: 13, lineSpacing: 4) {
             ForEach(Array(ribbon.series.enumerated()), id: \.element.id) { index, item in
                 ActivityLegend(color: ActivityInk.series(ribbon.tint(ofSeries: index)), title: "\(item.name)  \(ActivityDuration.string(item.seconds))")
                     .lineLimit(1)
@@ -353,7 +354,6 @@ struct ActivityDayRibbon: View {
             }
         }
         .font(.solanum(.caption))
-        .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 3)
     }
