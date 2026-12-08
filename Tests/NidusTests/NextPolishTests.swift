@@ -116,8 +116,28 @@ struct PresetExpansionTests {
         #expect(social.websites.prefix(2) == ["x.com", "my.example"])
         #expect(social.websites.contains("t.co") && social.websites.contains("substack.com/notes"))
         #expect(updated.count == 1, "whole new categories are not inserted")
-        #expect(PresetUpdates.applying(to: saved, since: 2) == saved, "removed sites stay removed")
+        #expect(PresetUpdates.applying(to: saved, since: PresetUpdates.currentVersion) == saved, "removed sites stay removed")
         #expect(PresetUpdates.applying(to: [], since: 0).isEmpty, "deleted presets stay deleted")
+    }
+
+    @Test func versionThreeAddsTheAddressesThreadsAndMaxMovedTo() throws {
+        let saved = [FocusCategory(id: "social", name: "Social", symbol: "person.2", apps: [], websites: ["threads.net", "my.example"]),
+                     FocusCategory(id: "video", name: "Video", symbol: "play.rectangle", apps: [], websites: ["max.com"]),
+                     FocusCategory(id: "own", name: "Own", symbol: "leaf", apps: [], websites: ["max.com"])]
+        let updated = PresetUpdates.applying(to: saved, since: 2)
+        let social = try #require(updated.first { $0.id == "social" })
+        let video = try #require(updated.first { $0.id == "video" })
+        #expect(social.websites == ["threads.net", "my.example", "threads.com"])
+        #expect(video.websites == ["max.com", "hbomax.com"])
+        #expect(updated.last == saved.last, "their own categories are untouched")
+        #expect(!social.websites.contains("t.co"), "version 2's sites were already offered")
+        #expect(PresetUpdates.applying(to: updated, since: 2) == updated, "added once")
+        #expect(PresetUpdates.applying(to: saved, since: 3) == saved, "removed sites stay removed")
+        let fresh = FocusCategory.presets
+        #expect(fresh.first { $0.id == "social" }?.websites.contains("threads.com") == true)
+        #expect(fresh.first { $0.id == "video" }?.websites.contains("hbomax.com") == true)
+        let rule = WebsiteRule(mode: .block, domains: video.websites)
+        #expect(rule.blocks("https://www.hbomax.com/"))
     }
 
     @Test func everyFreshPresetIsNormalizedAndEveryAdditionIsPresent() {

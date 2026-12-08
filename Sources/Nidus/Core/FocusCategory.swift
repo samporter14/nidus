@@ -107,7 +107,7 @@ extension FocusCategory {
             id: "social", name: "Social", symbol: "person.2",
             apps: [],
             websites: ["x.com", "twitter.com", "facebook.com", "instagram.com", "threads.net",
-                       "bsky.app", "reddit.com", "tiktok.com", "linkedin.com"]
+                       "threads.com", "bsky.app", "reddit.com", "tiktok.com", "linkedin.com"]
         ),
         FocusCategory(
             id: "messaging", name: "Messaging", symbol: "bubble.left.and.bubble.right",
@@ -123,7 +123,7 @@ extension FocusCategory {
             id: "video", name: "Video", symbol: "play.rectangle",
             apps: [BlockedApp(bundleID: "com.apple.TV", name: "TV")],
             websites: ["youtube.com", "netflix.com", "twitch.tv", "primevideo.com",
-                       "disneyplus.com", "max.com", "hulu.com"]
+                       "disneyplus.com", "max.com", "hbomax.com", "hulu.com"]
         ),
         FocusCategory(
             id: "news", name: "News", symbol: "newspaper",
@@ -243,7 +243,13 @@ enum PresetUpdates {
             ["chatgpt.com", "claude.ai", "gemini.google.com", "perplexity.ai"], role: .neutral),
     ]
 
-    static let currentVersion = 2
+    /// Version 3 (0.8.1): threads.net now redirects to threads.com and
+    /// max.com to hbomax.com, and a redirected tab is judged at its new
+    /// address, so the old names alone blocked nothing.
+    static let socialSitesV3 = ["threads.com"]
+    static let videoSitesV3 = ["hbomax.com"]
+
+    static let currentVersion = 3
 
     /// Sites to add per preset id, by the version that introduced them.
     static let additions: [(version: Int, id: String, sites: [String])] = [
@@ -252,6 +258,8 @@ enum PresetUpdates {
         (2, "video", videoSites),
         (2, "messaging", messagingSites),
         (2, "mail", mailSites),
+        (3, "social", socialSitesV3),
+        (3, "video", videoSitesV3),
     ]
 
     /// `categories` with every addition newer than `savedVersion` appended
