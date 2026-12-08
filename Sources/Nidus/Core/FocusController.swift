@@ -47,6 +47,14 @@ final class FocusController: ObservableObject {
     private(set) var isTicking = false
     /// Browsers Nidus may not script, so Settings can say so.
     @Published private(set) var browserAccess: [String: AppleEventError] = [:]
+    /// Browsers whose tab read failed (timed out or errored) this many
+    /// sweeps in a row: nothing in them is being checked, so they are not
+    /// listed as watched. Three rides out a browser busy for a moment.
+    nonisolated static let readFailuresBeforeNotAnswering = 3
+    @Published private(set) var notAnsweringBrowsers: Set<String> = []
+    private var browserReadFailures: [String: Int] = [:]
+    /// A sweep has come back since launch, so `browserAccess` says something.
+    private(set) var browsersSwept = false
 
     /// Blocked apps that were asked to quit and are still running (bundle ID to
     /// name), found by the periodic sweep. Empty when nothing is enforcing.
@@ -188,6 +196,16 @@ final class FocusController: ObservableObject {
     private var isScreenLocked = false
     /// The screen is locked: someone may not be there.
     var screenIsLocked: Bool { isScreenLocked }
+    /// Read once, at `start()`. The app sets `FocusController.screenIsLockedNow`;
+    /// tests and renders keep the default.
+    var lockedAtLaunch: () -> Bool = { false }
+
+    /// Whether the login window is over the session right now: one read of
+    /// the session dictionary, no permission and no polling.
+    nonisolated static func screenIsLockedNow() -> Bool {
+        guard let info = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (info["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
     /// What macOS broadcasts as the screen locks and unlocks.
     static let screenLockedNotification = Notification.Name("com.apple.screenIsLocked")
     static let screenUnlockedNotification = Notification.Name("com.apple.screenIsUnlocked")
@@ -247,6 +265,9 @@ final class FocusController: ObservableObject {
         applyRecorderSettings()
         activityRecorder.setFocusRunning(engine.isRunning)
         activityRecorder.start()
+        // A launch behind the lock screen (a login item, a relaunch) would
+        // otherwise not know it is locked until the next lock notice.
+        if lockedAtLaunch() { screenDidLock() }
         if FileManager.default.fileExists(atPath: tabsRestoredMarker.path) {
             try? FileManager.default.removeItem(at: tabsRestoredMarker)
             quietsNextSweep = engine.session != nil || engine.isOnBreak
@@ -286,6 +307,13 @@ final class FocusController: ObservableObject {
                 MainActor.assumeIsolated {
                     self?.engine.systemClockDidChange()
                     self?.activityRecorder.clockDidChange()
+                }
+            },
+            // A flight or a manual change: days are cut at the new midnight.
+            NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    NSTimeZone.resetSystemTimeZone()
+                    self?.activityRecorder.timeZoneDidChange(to: TimeZone.current)
                 }
             },
         ]
@@ -377,6 +405,11 @@ final class FocusController: ObservableObject {
         isScreenLocked = false
         activityRecorder.screenDidUnlock()
         engine.systemDidWake()
+        // Sweeps were held while locked: catch up now.
+        if enforcing != nil {
+            sweepBrowsers()
+            appBlocker.sweep()
+        }
     }
     func skipBreak() {
         now = Date()
@@ -491,12 +524,14 @@ final class FocusController: ObservableObject {
         // Every second while a browser is in front, every few otherwise (a
         // switch to one sweeps at once, see start()). The countdown and the
         // rest of this tick still run each second.
-        if enforcing != nil,
+        // Behind the lock screen nothing can be opened, so nothing is
+        // swept; the unlock sweeps at once (screenDidUnlock).
+        if enforcing != nil, !isScreenLocked,
            Self.browserSweepIsDue(now: now, lastSweep: lastBrowserSweepAt,
                                   frontmostIsBrowser: Self.isBrowser(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)) {
             sweepBrowsers()
         }
-        sweepApps()
+        if !isScreenLocked { sweepApps() }
         ticksSinceCheckpoint += 1
         if ticksSinceCheckpoint >= 15 {
             ticksSinceCheckpoint = 0
@@ -567,6 +602,21 @@ final class FocusController: ObservableObject {
     /// tick is the 1 s cadence), the first time of a session (`lastSweep` nil),
     /// and otherwise once `idleBrowserSweepEvery` has passed. A clock that moved
     /// back sweeps too. The half second absorbs timer jitter.
+    /// Each browser's run of failed tab reads after one more sweep: a
+    /// timeout or other failure adds one, anything else (an answer, not
+    /// running, a permission answer) ends the run.
+    nonisolated static func countingReadFailures(_ previous: [String: Int],
+                                                 access: [String: AppleEventError]) -> [String: Int] {
+        var next: [String: Int] = [:]
+        for (id, error) in access {
+            switch error {
+            case .timedOut, .failed: next[id] = (previous[id] ?? 0) + 1
+            default: break
+            }
+        }
+        return next
+    }
+
     nonisolated static func browserSweepIsDue(now: Date, lastSweep: Date?, frontmostIsBrowser: Bool) -> Bool {
         guard let lastSweep else { return true }
         if frontmostIsBrowser { return true }
@@ -734,6 +784,10 @@ final class FocusController: ObservableObject {
         // After the session's own surfaces have reacted to the start, so a
         // card about the workspace is not dismissed by them.
         if let (report, plan) = opened { onWorkspaceOpened(report, plan) }
+        // A session that begins behind the lock screen (a schedule, a Focus
+        // filter, a Shortcut, a relaunch) waits for the unlock, as one that
+        // was running when the screen locked does.
+        if event == .started, isScreenLocked { engine.systemWillSleep() }
     }
 
     /// Whether the once-a-second clock is running: only while there is a
@@ -921,7 +975,11 @@ final class FocusController: ObservableObject {
 
     private func finishSweep(redirected: [String], access: [String: AppleEventError], generation: Int) {
         sweepInFlight = false
+        browsersSwept = true
         if browserAccess != access { browserAccess = access }
+        browserReadFailures = Self.countingReadFailures(browserReadFailures, access: access)
+        let failing = Set(browserReadFailures.filter { $0.value >= Self.readFailuresBeforeNotAnswering }.keys)
+        if notAnsweringBrowsers != failing { notAnsweringBrowsers = failing }
         guard Self.sweepIsCurrent(asked: generation, now: sweepGeneration) else {
             // Judged by old rules or for an ended session: counting it would
             // credit this session (or none) with another's blocks, and it
@@ -958,20 +1016,28 @@ final class FocusController: ObservableObject {
     private func appWasBlocked(_ app: NSRunningApplication) {
         guard let bundleID = app.bundleIdentifier else { return }
         let name = app.localizedName ?? bundleID
-        let quit = appBlocker.action(for: app) == .terminate
-        // The block that follows saves the quit with it: one write, not two.
-        if quit { engine.recordQuit(bundleID, name: name, save: false) }
-        if !report(.app(bundleID: bundleID, name: name, quit: quit)), quit { engine.persist() }
+        appWasBlocked(bundleID: bundleID, name: name, quit: appBlocker.action(for: app) == .terminate)
+    }
+
+    /// One launch of a blocked app is seen at launch and again at
+    /// activation: the quit is counted only with a block `report` accepts,
+    /// so one quit counts once (0.8.1; it counted twice), and saved with it.
+    func appWasBlocked(bundleID: String, name: String, quit: Bool) {
+        report(.app(bundleID: bundleID, name: name, quit: quit)) {
+            if quit { self.engine.recordQuit(bundleID, name: name, save: false) }
+        }
     }
 
     /// One block, counted and shown once: a relaunch loop within a few
-    /// seconds is a single block, not ten.
+    /// seconds is a single block, not ten. `alongside` runs only when it is
+    /// counted, before the save, so what it records goes in the same write.
     /// Whether it was counted (and so saved).
     @discardableResult
-    private func report(_ item: BlockedItem) -> Bool {
+    private func report(_ item: BlockedItem, alongside: () -> Void = {}) -> Bool {
         let key = item.snoozeKey
         if let last = lastReported[key], Date().timeIntervalSince(last) < 5 { return false }
         lastReported[key] = Date()
+        alongside()
         engine.recordBlock(key, name: item.displayName)
         onBlocked(item)
         return true

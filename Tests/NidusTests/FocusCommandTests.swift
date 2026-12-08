@@ -20,6 +20,10 @@ final class FakeFocusTarget: FocusCommandTarget {
     var isOpenEnded = false
     var isStrict = false
     var secondsLeft: TimeInterval = 0
+    /// What a request that names no categories gets: the popover's ticks.
+    var defaultCategoryIDs = ["social"]
+    /// Settings' Strict mode, for a request that says nothing about strict.
+    var defaultStrict = false
     var setups: [FocusSetup] = []
     var categories: [FocusCategory] = [
         FocusCategory(id: "social", name: "Social", symbol: "person.2", apps: [], websites: ["x.com"]),
@@ -37,14 +41,14 @@ final class FakeFocusTarget: FocusCommandTarget {
 
     func startFromOutside(_ request: SessionRequest) -> OutsideStart {
         guard state == .idle else { return .busy }
-        let ids = request.categoryIDs ?? ["social"]
+        let ids = request.categoryIDs ?? defaultCategoryIDs
         let chosen = categories.filter { ids.contains($0.id) }
         guard request.mode == .allow || !chosen.allSatisfy(\.isEmpty) else { return .nothingToBlock }
         started.append(request)
         state = .running
         let minutes = request.minutes ?? 25
         isOpenEnded = minutes == 0
-        isStrict = request.strict ?? false
+        isStrict = request.strict ?? defaultStrict
         secondsLeft = TimeInterval(minutes * 60)
         return .started
     }

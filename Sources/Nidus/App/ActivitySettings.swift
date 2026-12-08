@@ -139,6 +139,7 @@ extension NidusModel {
         let sessions = activitySessions
         let excluded = activityExcludedApps
         let recorder = controller?.activityRecorder
+        let categorizer = activityCategorizer
         Task { @MainActor in
             var logs = await recorder?.store.loadAll() ?? []
             if let recorder, recorder.isRecording {
@@ -149,7 +150,7 @@ extension NidusModel {
             guard !sessions.isEmpty || !logs.isEmpty else { return }
             // Building a year of rows takes a moment; the main actor keeps drawing meanwhile.
             let data = await Task.detached(priority: .userInitiated) {
-                Data(ActivityExport.csv(logs: logs.map { $0.hiding(excluded) }, sessions: sessions).utf8)
+                Data(ActivityExport.csv(logs: logs.map { $0.hiding(excluded) }, sessions: sessions, categorizer: categorizer).utf8)
             }.value
             saveExport(data)
         }
@@ -178,6 +179,8 @@ extension NidusModel {
 /// Permission prompts happen only from a button.
 struct ActivityTrackingControls: View {
     @ObservedObject var model: NidusModel
+    /// A jump to this block: each new one opens it.
+    var openRequest: UUID? = nil
     @State private var expanded = false
     @State private var accessibilityGranted = AXIsProcessTrusted()
     @State private var permissionNotice = ""
@@ -191,6 +194,7 @@ struct ActivityTrackingControls: View {
             }
             disclosure
         }
+        .onChange(of: openRequest, initial: true) { _, request in if request != nil { expanded = true } }
     }
 
     private var disclosure: some View {

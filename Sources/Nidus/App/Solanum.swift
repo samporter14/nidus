@@ -321,6 +321,9 @@ extension View {
 /// Lays its children out in rows, wrapping to the next when a row is full.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// Between rows; the same as `spacing` unless given.
+    var lineSpacing: CGFloat? = nil
+    private var rowGap: CGFloat { lineSpacing ?? spacing }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
@@ -328,7 +331,7 @@ struct FlowLayout: Layout {
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
             if x > 0, x + size.width > width {
-                y += rowHeight + spacing
+                y += rowHeight + rowGap
                 x = 0
                 rowHeight = 0
             }
@@ -344,7 +347,7 @@ struct FlowLayout: Layout {
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
             if x > bounds.minX, x + size.width > bounds.maxX {
-                y += rowHeight + spacing
+                y += rowHeight + rowGap
                 x = bounds.minX
                 rowHeight = 0
             }

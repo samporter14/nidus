@@ -63,13 +63,19 @@ fi
 
 # The widget and Control Center controls (Widget/NidusWidget.swift): an app
 # extension, which SwiftPM doesn't build, so swiftc does, with the one Core
-# file it shares. Its version follows the app's.
+# file it shares. Its version follows the app's. Its entry point is
+# Foundation's _NSExtensionMain, as Xcode links every app extension (Apple's
+# Weather widget and every third-party widget on this Mac do): with Swift's
+# own main as the entry, ExtensionFoundation traps at launch
+# (EXC_BREAKPOINT in _EXRunningExtension._shared). @main stays: it names the
+# widget bundle, which _NSExtensionMain finds.
 WIDGET="$APP/Contents/PlugIns/NidusWidget.appex"
 mkdir -p "$WIDGET/Contents/MacOS"
 xcrun swiftc -O -parse-as-library -application-extension -module-name NidusWidget \
     -target "$(uname -m)-apple-macos27.0" -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
     "$ROOT/Widget/NidusWidget.swift" "$ROOT/Sources/Nidus/Core/WidgetSnapshot.swift" \
     "$ROOT/Sources/Nidus/App/SolanumTokens.swift" \
+    -Xlinker -e -Xlinker _NSExtensionMain \
     -o "$WIDGET/Contents/MacOS/NidusWidget"
 cp "$ROOT/Widget/Info.plist" "$WIDGET/Contents/Info.plist"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")
@@ -86,6 +92,22 @@ IDENTITY=$(security find-certificate -c "Solanum Code Signing" -Z 2>/dev/null | 
 SIGN_AS="${IDENTITY:--}"
 codesign --force --sign "$SIGN_AS" --entitlements "$ROOT/Widget/NidusWidget.entitlements" "$WIDGET" >/dev/null
 codesign --force --sign "$SIGN_AS" "$APP" >/dev/null
+
+# The widget must start at _NSExtensionMain and be sandboxed, or macOS
+# refuses or crashes it; fail the build rather than ship one that can't run.
+WIDGET_BIN="$WIDGET/Contents/MacOS/NidusWidget"
+# (Each tool's output is read whole first: with pipefail, grep -q closing
+# the pipe early would fail the check.)
+WIDGET_SYMBOLS=$(nm -m "$WIDGET_BIN")
+if [[ "$WIDGET_SYMBOLS" != *"external _NSExtensionMain"* ]]; then
+    echo "error: the widget does not link _NSExtensionMain as its entry point" >&2
+    exit 1
+fi
+WIDGET_ENTITLEMENTS=$(codesign -d --entitlements - --xml "$WIDGET" 2>/dev/null || true)
+if [[ "$WIDGET_ENTITLEMENTS" != *"com.apple.security.app-sandbox"* ]]; then
+    echo "error: the widget is not signed with the app sandbox entitlement" >&2
+    exit 1
+fi
 echo "Built $APP"
 [[ "${1:-}" == "--open" ]] && open "$APP"
 exit 0

@@ -29,6 +29,20 @@ struct ActivityFrontApp: Equatable, Sendable {
     var pid: pid_t
     /// Has a Dock presence. Menu bar agents and panels don't count as work.
     var isRegular = true
+
+    /// The prefix of an id made from an executable's name, for an app with no
+    /// bundle identifier (a Python GUI window, a bare binary).
+    static let executablePrefix = "exec:"
+
+    /// How an app is recorded: by its bundle identifier, else by its
+    /// executable's name (`exec:python3.12`), named as the system names it.
+    /// nil when there is neither.
+    static func identity(bundleID: String?, executable: URL?, localizedName: String?) -> (id: String, name: String)? {
+        if let bundleID, !bundleID.isEmpty { return (bundleID, localizedName ?? bundleID) }
+        guard let file = executable?.lastPathComponent, !file.isEmpty else { return nil }
+        let id = executablePrefix + file
+        return (id, localizedName.flatMap { $0.isEmpty ? nil : $0 } ?? file)
+    }
 }
 
 @MainActor
@@ -99,7 +113,8 @@ final class ActivityRecorder {
     private var lastSeenUptime: TimeInterval?
     /// Slept since `lastSeen`: uptime stood still, so it can't be compared.
     private var sleptSinceSeen = false
-    private let calendar: Calendar
+    /// Its time zone follows the Mac's (timeZoneDidChange).
+    private var calendar: Calendar
     let store: ActivityDayStore
     /// A save landed; a page showing the day can refresh.
     var onSave: () -> Void = {}
@@ -397,6 +412,32 @@ final class ActivityRecorder {
     /// The notice may come after a wake-up has already read the new clock;
     /// that wake-up dealt with the change (see `clockJumped`), so it is not
     /// dealt with twice.
+    /// The Mac's time zone changed (a flight, a manual change). Days are
+    /// cut at the new zone's midnight from now on: the open stretch ends
+    /// here and is saved, the calendar takes the new zone, and if that makes
+    /// it another day the new day's file is opened. Not a midnight roll,
+    /// which assumes time moved forward over midnight. F-TZ1.
+    func timeZoneDidChange(to zone: TimeZone = .current) {
+        guard zone != calendar.timeZone else { return }
+        guard isStarted, settings.enabled else { calendar.timeZone = zone; return }
+        let t = clock()
+        closeOpen(at: min(creditedEnd(at: t), t), at: t)
+        let written = writesEnqueued
+        if hasUnsaved || hasSavedSnapshot { save(at: t) }
+        calendar.timeZone = zone
+        if ActivityDayLog.key(for: t, calendar: calendar) != log.day {
+            retainRolledDay(wroteIt: writesEnqueued != written, at: t)
+            if let end = log.stretches.map(\.end).max() { recentDays[log.day] = (dayContinuityFloor, end) }
+            loadToday()
+        }
+        gap()
+        awayStart = nil
+        idleFloor = t
+        lastSavedAt = t
+        markSeen(t)
+        reconcile()
+    }
+
     func clockDidChange() {
         if uptime != nil, !clockJumped() { return }
         clockChanged()
@@ -521,6 +562,9 @@ final class ActivityRecorder {
     }
 
     private var idleSeconds: TimeInterval { max(0, host.secondsSinceInput()) }
+    /// How long since any input, for a card that should only come up to
+    /// someone at the Mac. One call, nothing polled.
+    var secondsSinceInput: TimeInterval { idleSeconds }
 
     private func isRecordable(_ app: ActivityFrontApp) -> Bool {
         app.isRegular && !Self.notWork.contains(app.id) && !settings.excluded.contains(app.id)
@@ -1007,8 +1051,11 @@ final class SystemActivityHost: ActivityRecorderHost {
     }
 
     func frontApp() -> ActivityFrontApp? {
-        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
-        return ActivityFrontApp(id: id, name: app.localizedName ?? id, pid: app.processIdentifier,
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              let identity = ActivityFrontApp.identity(bundleID: app.bundleIdentifier, executable: app.executableURL,
+                                                       localizedName: app.localizedName)
+        else { return nil }
+        return ActivityFrontApp(id: identity.id, name: identity.name, pid: app.processIdentifier,
                                 isRegular: app.activationPolicy == .regular)
     }
 

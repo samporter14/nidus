@@ -155,12 +155,15 @@ and the categories to block, and press Start. Until the session ends:
   query strings or fragments), in one file a day on your Mac for 90 days. You
   can keep websites as domains only, turn it off, exclude apps, pause it for
   an hour or clear it. [More on what it records](docs/activity.md).
-  **Time away** (0.8.0): when you come back after 15 minutes or more, a card
-  asks what it was, with labels you choose (Bench, Meeting, Seminar and Lunch
-  to begin with). Each label counts as Work, as one of your categories or as
-  nothing, so a morning at the bench still counts toward the day's target. A
-  meeting on your calendar is named on the card and put first; its title is
-  shown, never kept. Skip it and nothing is recorded.
+  **Time away** (0.8.0): time away from the Mac can be given a name, with
+  labels you choose (Bench, Meeting, Seminar and Lunch to begin with): click
+  an empty gap on the day in Activity. Each label counts as Work, as one of
+  your categories or as nothing, so a morning at the bench still counts
+  toward the day's target. Nidus can also ask when you come back: turn on
+  "Ask about time away" in Activity's settings (off until you do, since
+  0.8.1) and a card asks what the gap was. A meeting on your calendar is
+  named on the card and put first; its title is shown, never kept. Skip it
+  and nothing is recorded.
 - **Stats.** Six months of focus as a graph, with your streaks, your longest
   session, how many goals you finished and what you blocked most. On Monday a
   card sums up last week. Export your history as CSV or JSON whenever you
@@ -230,8 +233,9 @@ right-click menu, or from its page.
   block. A strict block can't be paused, snoozed, shortened or skipped; it
   ends early only behind its phrase in the popover, which ends the run too.
 - **Away.** Sleep and the lock screen pause a block as they pause any
-  session. A break that ran out more than a minute ago (the Mac slept, or
-  Nidus wasn't running) ends the run rather than starting a block for someone
+  session, and a session that would start behind the lock screen waits for
+  the unlock. A break that ran out more than a minute ago (the Mac slept or
+  stayed locked, or Nidus wasn't running) ends the run rather than starting a block for someone
   who may not be there. A block whose time passed while Nidus wasn't running
   is recorded as ended while away and ends the run: missed blocks are not
   replayed. Quit Nidus mid-block or mid-break and the run is where you left it
@@ -239,7 +243,7 @@ right-click menu, or from its page.
 
 ### End of day
 
-With Track all day on, one card a day (5:30 PM on weekdays, both changeable in Activity's settings, or off) adds up your day: total time, Work against its target, your longest unbroken Work stretch, time away by label and focus sessions. It asks, optionally, for tomorrow's first step, which waits at the top of the popover as a note, and a one-line highlight, which sits at the top of that day in Activity. It waits for a running session to end, shows at most once a day, and Done keeps nothing. [docs/activity.md](docs/activity.md) has the rules.
+With Track all day on, one card a day (5:30 PM on weekdays, both changeable in Activity's settings, or off) adds up your day: total time, Work against its target, your longest unbroken Work stretch, time away by label and focus sessions. It asks, optionally, for tomorrow's first step, which waits at the top of the popover as a note, and a one-line highlight, which sits at the top of that day in Activity. It waits for a running session to end and for someone at the Mac, comes back once later if nobody answered it, and Not now keeps nothing. [docs/activity.md](docs/activity.md) has the rules.
 
 ## What projects and notes keep
 
@@ -348,10 +352,13 @@ keyboard shortcut, make a shortcut that runs Start Focus or Toggle Focus and
 give it a key in its details.
 
 **Focus modes.** In System Settings → Focus, choose a Focus, then Focus
-Filters → Add Filter → Nidus, and pick a setup. Turning that Focus on starts
-the setup (unless a session or break is already on); turning it off ends the
-session it started, unless it's strict. A session you started yourself is
-never ended by a Focus.
+Filters → Add Filter → Nidus, and pick a setup or turn on Use what Nidus has
+ticked. Turning that Focus on starts the setup, or what the popover has ticked
+until the Focus turns off (unless a session or break is already on); turning
+it off ends the session it started, the break after it and the session after
+that break, unless it's strict. A session you started yourself is never ended
+by a Focus. [docs/automation.md](docs/automation.md#focus-filter) has the
+details.
 
 **Widgets and Control Center.** Add the Nidus widget to the desktop or
 Notification Center: it shows your goal and the time left, the break, or your
@@ -418,6 +425,35 @@ focus session is on and until when, never your goal or what's blocked) and
 says so on this Mac with the local notification `local.sam.nidus.focus`.
 [Bench](https://github.com/samporter14/bench) uses it to hold "Finished"
 cards until the session ends. Nothing leaves your Mac.
+
+## New in 0.8.1
+
+Fixes and polish after a review of 0.8.0:
+
+- The widget extension is built with the entry point macOS expects (it
+  crashed at launch in 0.8.0), and cards are sized to their words.
+- The end-of-day card waits until you are at the Mac, asks at most twice and
+  says **Not now**; Return moves to the next field.
+- A history file Nidus can't read is never written over.
+- A browser that stops answering is named in the popover, and protection
+  warnings you dismissed stay dismissed until the gap is closed.
+- Settings search finds the daily target and allowance, time away, the end of
+  day card, Track all day and the calendar band.
+- Last week's recap comes back if a session start swept it away.
+- Threads and Max are blocked at their new addresses.
+- The popover's blocks line opens a menu to change what this session blocks.
+- Activity export adds category, counts as, bundle id, kind and local start
+  time; the week's change compares finished days while today is shown; apps
+  with no bundle identifier are recorded; "until 5pm" typed after 5 PM says
+  tomorrow.
+- A calmer day ribbon on fragmented days; "Counted as Work: …" says why in the
+  Count as menu; a calendar event's callout says what you did during it.
+- Activity follows a time-zone change, and its summaries are worked out off
+  the main thread.
+- Nothing starts focusing behind the lock screen, and an open-ended session
+  across a quit doesn't count the hours Nidus wasn't running.
+- A Focus filter can start what Nidus has ticked, until the Focus turns off,
+  and turning the Focus off also ends the break and session after it.
 
 ## Install
 

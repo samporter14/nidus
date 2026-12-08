@@ -79,3 +79,20 @@ struct ProtectionStatusTests {
         #expect(allow.session?.plan.apps == ["com.apple.dt.Xcode"])
     }
 }
+
+/// 0.8.1 review R1: a timeout or failure lists a browser as not answering
+/// only once it is in the controller's not-answering set.
+struct BrowserLineTests {
+    @Test func everyAccessStateAgainstTheNotAnsweringSet() {
+        for flag in [false, true] {
+            #expect(ProtectionStatus.browserLine(access: .notPermitted, notAnswering: flag) == .noPermission)
+            #expect(ProtectionStatus.browserLine(access: .needsConsent, notAnswering: flag) == .noPermission)
+            #expect(ProtectionStatus.browserLine(access: nil, notAnswering: flag) == .watched)
+            #expect(ProtectionStatus.browserLine(access: .notRunning, notAnswering: flag) == .watched)
+        }
+        #expect(ProtectionStatus.browserLine(access: .timedOut, notAnswering: false) == .watched, "one slow reply")
+        #expect(ProtectionStatus.browserLine(access: .failed(-1), notAnswering: false) == .watched)
+        #expect(ProtectionStatus.browserLine(access: .timedOut, notAnswering: true) == .notAnswering)
+        #expect(ProtectionStatus.browserLine(access: .failed(-1), notAnswering: true) == .notAnswering)
+    }
+}

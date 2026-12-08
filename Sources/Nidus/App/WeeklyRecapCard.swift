@@ -21,6 +21,15 @@ extension NidusModel.Key {
     static let weeklyRecapShown = "weeklyRecapShown"
 }
 
+extension WeeklyRecap {
+    /// The week to remember as shown once a session starts. The recap is
+    /// marked shown when it appears; a start that sweeps it off the screen
+    /// takes that back, so the week is offered again later.
+    static func shownWeek(_ shown: String, afterStartDismissing recapOnScreen: Bool) -> String {
+        recapOnScreen ? "" : shown
+    }
+}
+
 extension NidusModel {
     static let recapHUDID = "focus.weekly-recap"
 

@@ -53,7 +53,22 @@ import Testing
                          stretch(11, 11.5, app: "Word")]
         let ribbon = ActivityRibbon(stretches: stretches, sessions: [], day: day(), now: at(23), calendar: calendar)
         #expect(ribbon.series.map(\.name) == ["Safari", "Word"])
-        #expect(ribbon.blocks.map(\.series) == [0, 0, 1])
+        // Two Safari pages in a row are one Safari block (0.8.1).
+        #expect(ribbon.blocks.map(\.series) == [0, 1])
+        #expect(ribbon.blocks.first?.name == "Safari")
+        #expect(ribbon.blocks.first?.detail == "Claude, nature.com")
+        #expect(ribbon.blocks.first?.seconds == 7200)
+    }
+
+    @Test func sameAppPiecesJoinOnlyWhenTheyTouch() {
+        let stretches = [stretch(9, 9.5, app: "Safari", site: "a.com"), stretch(9.5, 10, app: "Safari", site: "b.com"),
+                         stretch(10.5, 11, app: "Safari", site: "c.com"),
+                         stretch(11, 11.1, app: "Safari", site: "d.com"), stretch(11.1, 11.2, app: "Safari", site: "e.com"),
+                         stretch(11.2, 11.3, app: "Safari", site: "f.com"), stretch(11.3, 11.6, app: "Safari", site: "g.com")]
+        let ribbon = ActivityRibbon(stretches: stretches, sessions: [], day: day(), now: at(23), calendar: calendar)
+        #expect(ribbon.blocks.count == 2, "a half-hour gap keeps them apart")
+        #expect(ribbon.blocks[1].detail == "c.com, g.com, d.com and 2 more")
+        #expect(ribbon.blocks.allSatisfy { $0.absorbed.isEmpty })
     }
 
     @Test func hourLabelsLeaveEachOtherRoom() {
@@ -114,6 +129,12 @@ import Testing
                                     sessions: [], day: day(), now: at(23), calendar: calendar)
         #expect(ribbon.blocks.first?.name == "nature.com")
         #expect(ribbon.blocks.first?.detail == "Safari · A paper")
+        // Joined with the next page, the block is the app's, its pages in the detail.
+        let joined = ActivityRibbon(stretches: [stretch(9, 10, app: "Safari", site: "nature.com", title: "A paper"),
+                                                stretch(10, 10.5, app: "Safari", site: "Claude")],
+                                    sessions: [], day: day(), now: at(23), calendar: calendar)
+        #expect(joined.blocks.map(\.name) == ["Safari"])
+        #expect(joined.blocks.first?.detail == "nature.com, Claude")
     }
 
     @Test func aLiveSessionHasABarButNoRecap() {

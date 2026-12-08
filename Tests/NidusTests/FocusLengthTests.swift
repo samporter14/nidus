@@ -73,6 +73,20 @@ struct FocusLengthTests {
         #expect(FocusLength.startMinutes(durationMinutes: 0, until: target, now: Self.now) == 30, "an until time wins over open-ended")
     }
 
+    // MARK: A time that has passed today
+
+    @Test func aTimeAlreadyPastTodaySaysTomorrowAndHowLong() {
+        let tomorrow = FocusDurationParserTests.at(14).addingTimeInterval(24 * 3600)
+        #expect(Self.plain(FocusLength.label(durationMinutes: 25, until: tomorrow, now: Self.now, locale: Self.en, timeZone: Self.utc))
+                == "Until 2:00 PM tomorrow \u{00B7} 23 hr")
+        let later = FocusDurationParserTests.at(17)
+        #expect(Self.plain(FocusFormat.until(later, now: Self.now, locale: Self.en, timeZone: Self.utc)) == "Until 5:00 PM",
+                "later today stays as it was")
+        let clause = GoalLengthClause.split("write until 2pm", now: Self.now, calendar: FocusDurationParserTests.utc)
+        #expect(clause.map { Self.plain($0.lengthLabel(now: Self.now, locale: Self.en, timeZone: Self.utc)) }
+                == "Until 2:00 PM tomorrow \u{00B7} 23 hr")
+    }
+
     // MARK: Under the custom field
 
     @Test func theCaptionHintsThenPreviewsThenOnlyScoldsAfterAReturn() {
@@ -86,6 +100,8 @@ struct FocusLengthTests {
         #expect(caption("1h30") == .preview("1 hr 30 min"))
         #expect(caption("40") == .preview("40 min"))
         #expect(caption("until 3:30pm") == .preview("Until 3:30 PM"))
+        // It is 3 PM: 2 PM has passed, so it means tomorrow, and says so.
+        #expect(caption("until 2pm") == .preview("Until 2:00 PM tomorrow \u{00B7} 23 hr"))
         #expect(caption("unt") == .hint(CustomLengthDraft.example), "half typed is not an error")
         #expect(caption("banana") == .hint(CustomLengthDraft.example), "nor is a guess, until Return")
         #expect(caption("banana", rejected: .unreadable) == .problem(FocusDurationParser.Failure.unreadable.hint!))

@@ -548,6 +548,14 @@ final class SessionEngine {
         switch session.phase {
         case .running(let deadline) where deadline <= clockNow():
             finish(.expiredWhileAway)
+        case .running where session.plan.duration == nil:
+            // An open-ended session has no length to keep to: the time Nidus
+            // was not running (a quit at night, a login in the morning) was
+            // not focus. It carries on from what was seen.
+            let left = max(0, session.budget - session.seenElapsed)
+            session.phase = .running(deadline: now().addingTimeInterval(left))
+            self.session = session
+            save()
         case .paused(let remaining, bySleep: true):
             // The wake that would have resumed it was missed.
             session.phase = .running(deadline: now().addingTimeInterval(remaining))
@@ -902,6 +910,9 @@ final class SessionEngine {
     /// Saves the session with its focused time so far.
     func checkpoint() {
         guard var session, let elapsed else { return }
+        // Paused (by hand, sleep or the lock screen): the clock hasn't
+        // moved and nothing needs writing, unless a save failed.
+        if session.seenElapsed == elapsed, !saveFailed { return }
         session.seenElapsed = elapsed
         self.session = session
         save()
@@ -957,7 +968,10 @@ final class SessionEngine {
     func tick() {
         if let pending = breakState {
             let now = clockNow()
-            guard pending.endsAt <= now else { return }
+            // Behind the lock screen nobody is there to start working: the
+            // break waits for the unlock, and the grace below then starts the
+            // next block or drops it, as after a closed lid.
+            guard pending.endsAt <= now, !isAway() else { return }
             if now.timeIntervalSince(pending.endsAt) <= Self.breakGrace {
                 startAfterBreak(pending)
             } else {
@@ -1070,6 +1084,19 @@ final class SessionEngine {
     private func finish(_ reason: SessionEndReason, undoable: Bool = false) {
         guard var ended = session else { return }
         ended.endedAt = now()
+        // One that ran out while Nidus was closed ended at its deadline, not
+        // at the relaunch, which can be days later.
+        if reason == .expiredWhileAway, case .running(let deadline) = ended.phase, let endedAt = ended.endedAt {
+            ended.endedAt = min(deadline, endedAt)
+            // An open-ended session has no real end: its deadline is only the
+            // 24-hour cap. It ended when Nidus last saw it, the last
+            // checkpoint: the running deadline is that moment plus what was
+            // left then (budget minus the seen elapsed), pauses included.
+            if ended.plan.duration == nil {
+                let lastSeen = deadline.addingTimeInterval(-(ended.budget - ended.seenElapsed))
+                ended.endedAt = max(ended.startedAt, min(lastSeen, endedAt))
+            }
+        }
         ended.focusedTime = reason == .expiredWhileAway ? ended.seenElapsed : (elapsed ?? 0)
         // Ending early can be taken back, except in a strict session (its end
         // gate is unchanged) and in a sequence (ending a block ends the run,

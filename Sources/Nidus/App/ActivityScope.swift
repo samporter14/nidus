@@ -10,7 +10,7 @@
 import AppKit
 import Foundation
 
-struct ActivityScope {
+struct ActivityScope: Sendable {
     var totals: ActivityTotals
     /// In time order. What the ribbon draws for a single day; empty when
     /// built without the timeline (`includeTimeline: false`).
@@ -293,6 +293,7 @@ struct ActivityRibbon {
         switch colorBy {
         case .app:
             tints = series.map { $0.id == Self.otherID ? ActivityTint.quiet : ActivityTint.app($0.id) }
+            blocks = Self.joiningApps(blocks, apps: merged.map { ($0.appID, $0.appName) })
         case .category(let categorizer):
             tints = series.map { $0.id == Self.otherID ? ActivityTint.quiet : categorizer.tint(of: $0.id) }
             let names = series.map(\.name)
@@ -325,6 +326,44 @@ struct ActivityRibbon {
         first = calendar.dateInterval(of: .hour, for: first)?.start ?? first
         last = calendar.dateInterval(of: .hour, for: last.addingTimeInterval(-1))?.end ?? last
         span = DateInterval(start: max(first, day.start), end: max(min(last, day.end), max(first, day.start).addingTimeInterval(3600)))
+    }
+
+    /// Pieces of one app this close together are one block when colored by app.
+    static let appJoin: TimeInterval = 2
+    private static let joinedNamesShown = 3
+
+    /// Colored by app, consecutive blocks of the same app that touch (a gap
+    /// of `appJoin` or less) are one block: Safari's forty pages in a row are
+    /// one Safari block, named for the app, with its pages in the detail and
+    /// the time counted inside it. Never across another app, so nothing is
+    /// absorbed. `apps` is each block's app id and name, in the same order.
+    static func joiningApps(_ blocks: [Block], apps: [(id: String, name: String)]) -> [Block] {
+        guard blocks.count == apps.count else { return blocks }
+        var result: [Block] = []
+        var index = 0
+        while index < blocks.count {
+            var last = index
+            while last + 1 < blocks.count, apps[last + 1].id == apps[index].id,
+                  blocks[last + 1].start.timeIntervalSince(blocks[last].end) <= appJoin {
+                last += 1
+            }
+            if last == index {
+                result.append(blocks[index])
+            } else {
+                let run = blocks[index...last]
+                var parts: [String: TimeInterval] = [:]
+                for block in run { parts[block.name, default: 0] += block.seconds }
+                let named = parts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+                let shown = named.prefix(joinedNamesShown).map(\.key).joined(separator: ", ")
+                let rest = named.count - joinedNamesShown
+                let first = blocks[index]
+                result.append(Block(id: first.id, start: first.start, end: blocks[last].end, series: first.series,
+                                    name: apps[index].name, detail: rest > 0 ? "\(shown) and \(rest) more" : shown,
+                                    counted: run.reduce(0) { $0 + $1.seconds }))
+            }
+            index = last + 1
+        }
+        return result
     }
 
     /// Every third hour, and the first hour too when it leaves the next

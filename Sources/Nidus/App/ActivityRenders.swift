@@ -108,6 +108,63 @@ extension NidusModel {
         recorder.store.enqueue(.write(log))
     }
 
+    /// A fictional, fragmented today: about a thousand stretches, most of
+    /// them under half a minute (page changes in a browser, glances at chat
+    /// and mail between longer runs of writing), the way a real day with
+    /// page names on looks. For the ribbon renders; replaces the seeded today.
+    @discardableResult
+    func seedFragmentedDay() -> Int {
+        guard Demo.isActive, let recorder = controller?.activityRecorder else { return 0 }
+        let date = Calendar.current.startOfDay(for: Date())
+        var log = ActivityDayLog(day: ActivityDayLog.key(for: date, calendar: .current))
+        let sinceMidnight = Date().timeIntervalSince(date) / 3600
+        let squeeze = min(1, max(0.2, (sinceMidnight - 0.5) / 19))
+        let word = ("com.microsoft.Word", "Microsoft Word"), safari = ("com.apple.Safari", "Safari")
+        let chrome = ("com.google.Chrome", "Google Chrome"), mail = ("com.apple.mail", "Mail")
+        let slack = ("com.tinyspeck.slackmacgap", "Slack"), messages = ("com.apple.MobileSMS", "Messages")
+        let science = ("com.anthropic.operon", "Claude Science")
+        let sites = ["nature.com", "pubmed.ncbi.nlm.nih.gov", "biorxiv.org", "uniprot.org", "claude.ai", "reddit.com"]
+        // A fixed sequence, so every render draws the same day.
+        var seed: UInt64 = 0x5EED
+        func roll(_ n: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(n))
+        }
+        var clock = 8.5 * 3600.0
+        let end = 18.5 * 3600.0
+        var count = 0
+        while clock < end {
+            let pick = roll(100)
+            let app: (String, String)
+            var site: String? = nil, title: String? = nil
+            let seconds: Double
+            switch pick {
+            case 0..<30:
+                app = word; title = ["Specific Aims", "Manuscript · Results", "Manuscript · Discussion"][roll(3)]
+                seconds = Double(15 + roll(90))
+            case 30..<55:
+                app = roll(2) == 0 ? safari : chrome; site = sites[roll(sites.count)]
+                title = "A fictional page \(roll(40))"; seconds = Double(3 + roll(40))
+            case 55..<70: app = slack; seconds = Double(2 + roll(18))
+            case 70..<80: app = messages; seconds = Double(2 + roll(12))
+            case 80..<90: app = mail; seconds = Double(4 + roll(30))
+            default: app = science; title = "Interpreting the pilot results"; seconds = Double(20 + roll(100))
+            }
+            let start = date.addingTimeInterval(clock * squeeze)
+            let stop = min(date.addingTimeInterval(min(clock + seconds, end) * squeeze), Date())
+            clock += seconds
+            guard stop > start else { continue }
+            count += 1
+            log.add(FocusActivitySegment(start: start, end: stop, appID: app.0, appName: app.1, site: site, title: title,
+                                         continuity: count))
+        }
+        recorder.store.enqueue(.write(log))
+        recorder.store.flush()
+        controller?.bumpActivityDayVersion()
+        objectWillChange.send()
+        return count
+    }
+
     /// A fictional coding day for today, for the projects render: one
     /// project in Xcode and a terminal, another in VS Code. Replaces the
     /// seeded today, so it runs after every other Activity render.
@@ -197,6 +254,20 @@ extension RenderSurfaces {
         await renderAllowances(model: model, in: directory)
         // The calendar band, time away on the ribbon and its list (0.8): fictional values only.
         await renderCalendarActivity(model: model, in: directory)
+        // Why it counts where it does (0.8.1): the Count as menu's lines,
+        // drawn as a menu draws them (a real menu can't be drawn offscreen).
+        await shoot(CountAsMenuPicture(model: model, items: [
+            ActivityCountTarget(appID: "com.apple.Safari", appName: "Safari", site: "nature.com", url: nil)!,
+            ActivityCountTarget(appID: "com.microsoft.Word", appName: "Microsoft Word", site: nil, url: nil)!,
+            ActivityCountTarget(appID: "com.tinyspeck.slackmacgap", appName: "Slack", site: nil, url: nil)!,
+        ]), width: 760, height: 330, name: "countas-why", in: directory)
+        // A fragmented day (0.8.1), by app and by category: last, as it replaces today.
+        print("FRAGMENTED stretches: \(model.seedFragmentedDay())")
+        model.activityRibbonByCategory = false
+        await shoot(FocusActivityPage(model: model), width: 640, height: 900, name: "activity-fragmented", in: directory)
+        model.activityRibbonByCategory = true
+        await shoot(FocusActivityPage(model: model), width: 640, height: 900, name: "activity-fragmented-category", in: directory)
+        model.activityRibbonByCategory = false
     }
 }
 
@@ -297,11 +368,69 @@ extension RenderSurfaces {
         await shoot(popover(), width: 440, name: "idle-data", in: directory)
         await shoot(popover(), width: 400, name: "idle-data-400", in: directory)
         await shoot(popover(moreOpen: true), width: 440, name: "idle-more-open", in: directory)
+        // Every category ticked, then two with long names of your own (0.8.1
+        // review): the blocks line stays inside the popover, ending in "…".
+        let ticked = model.selectedCategoryIDs, savedCategories = model.categories
+        model.selectedCategoryIDs = model.categories.map(\.id)
+        await shoot(popover(), width: 440, name: "idle-every-category", in: directory)
+        var long = savedCategories
+        if long.count >= 2 {
+            long[0].name = "Social networks and every forum"
+            long[1].name = "Video, streaming and podcasts"
+            model.categories = long
+            model.selectedCategoryIDs = [long[0].id, long[1].id]
+            await shoot(popover(), width: 440, name: "idle-long-category-names", in: directory)
+        }
+        model.categories = savedCategories
+        model.selectedCategoryIDs = ticked
         model.runHarnessScenario("running")
         await shoot(popover(), width: 440, name: "running", in: directory)
         model.runHarnessScenario("break")
         await shoot(popover(), width: 440, name: "break", in: directory)
         await renderCategoryTargetPopover(model: model, in: directory)
         await renderAllowancePopover(model: model, in: directory)
+        // A fragmented day (0.8.1): last, as it replaces today.
+        model.runHarnessScenario("idle")
+        model.seedFragmentedDay()
+        await shoot(popover(), width: 440, name: "idle-fragmented", in: directory)
+    }
+}
+
+/// For the renders only: the top of the Count as menu for a few rows, side
+/// by side, in the menu's own order and words.
+struct CountAsMenuPicture: View {
+    @ObservedObject var model: NidusModel
+    let items: [ActivityCountTarget]
+
+    var body: some View {
+        let categorizer = model.activityCategorizer
+        HStack(alignment: .top, spacing: 16) {
+            ForEach(items.indices, id: \.self) { index in
+                let target = items[index]
+                let why = categorizer.explain(appID: target.appID ?? "", site: target.site, url: target.url, title: target.project)
+                let current = model.activityAssignment(appID: target.appID, site: target.site, url: target.url)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: "Count \(target.label) as").font(.system(size: 13, weight: .semibold))
+                    Text(verbatim: categorizer.reason(why, subject: target.label))
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if why.isCategoryRule, let group = why.group {
+                        Text(verbatim: "Edit \(categorizer.label(of: group).name)\u{2026}").font(.system(size: 13))
+                    }
+                    Divider()
+                    ForEach([(model.workGroup.name, ActivityGroup.work)] + model.categories.map { ($0.name, ActivityGroup.category($0.id)) },
+                            id: \.0) { name, group in
+                        Label(name, systemImage: current == group ? "checkmark" : "")
+                            .font(.system(size: 13))
+                    }
+                }
+                .padding(10)
+                .frame(width: 228, alignment: .topLeading)
+                .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

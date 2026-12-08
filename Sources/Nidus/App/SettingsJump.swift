@@ -56,10 +56,12 @@ struct SettingsJumpEntry: Identifiable, Equatable, Sendable {
         switch id {
         case "session-length", "break", "strict", "menu-bar-time", "login", "open-shortcut",
              "brick", "focus-shortcuts", "block-mode", "blocked-app", "snooze", "reopen",
-             "categories", "browsers": id
+             "categories", "browsers", "botanical-stamps",
+             ActivitySettingsAnchor.endOfDay, ActivitySettingsAnchor.timeAway, ActivitySettingsAnchor.tracking: id
         case "break-rules": "break"
-        case "exceptions": "categories"
-        case "get-started": "session-length"
+        case "exceptions", "daily-target", "daily-allowance": "categories"
+        // Inside Tracking, which opens to show it.
+        case "activity-calendar": ActivitySettingsAnchor.tracking
         default: nil
         }
     }
@@ -82,6 +84,8 @@ enum SettingsJumpIndex {
                   ["lock", "locked", "snooze", "pause", "stop early", "no escape", "commitment", "hard mode"]),
             .init("break-rules", "During a break", page: general, section: "During a break",
                   ["break rules", "blocked during break", "block on break", "reminder", "note to self", "break apps"]),
+            .init("botanical-stamps", "Botanical stamps beside Today", page: general, section: "Menu bar and login",
+                  ["stamps", "leaf", "flower", "today", "week", "botanical"]),
             .init("menu-bar-time", "Time left in the menu bar", page: general, section: "Menu bar and login",
                   ["countdown", "clock", "timer", "brain", "status item", "icon"]),
             .init("login", "Open at login", page: general, section: "Menu bar and login",
@@ -92,8 +96,6 @@ enum SettingsJumpIndex {
                   pageTitle: "Apps to open", ["launch", "start apps", "open apps", "workspace", "when a session starts"]),
             .init("brick", "Phone focus requests", page: general, section: "Brick companion",
                   ["brick", "phone", "companion", "request", "session chooser"]),
-            .init("get-started", "Get started guide", page: general, section: "Get started",
-                  ["welcome", "guide", "first run", "help", "getting started", "hide"]),
             .init("inbox", "Inbox", page: NidusModel.inboxPageID, section: "Distraction inbox",
                   pageTitle: "Inbox", ["saved for later", "thoughts", "links", "distraction", "notes", "clear inbox", "save a thought"]),
             .init("capture-shortcut", "Capture shortcut", page: NidusModel.inboxPageID, section: "Distraction inbox",
@@ -113,6 +115,12 @@ enum SettingsJumpIndex {
                   ["category", "apps", "websites", "social", "new category", "add category", "block list"]),
             .init("exceptions", "Website exceptions", page: blocking, section: "In a category",
                   ["exception", "let through", "allow a page", "address", "url", "path", "subpage", "website"]),
+            .init("daily-target", "Daily target", page: blocking, section: "In a category",
+                  ["target", "aim", "hours a day", "progress", "goal for the day"]),
+            .init("daily-allowance", "Daily allowance", page: blocking, section: "In a category",
+                  ["allowance", "limit", "cap", "nudge", "too much", "time limit"]),
+            .init("work", "Work", page: NidusModel.workPageID, section: "Categories", pageTitle: "Work",
+                  ["count as work", "work apps", "work websites", "productive"]),
             .init("browsers", "Browsers", page: blocking,
                   ["browser", "safari", "chrome", "arc", "firefox", "brave", "automation", "permission", "access"]),
 
@@ -132,6 +140,21 @@ enum SettingsJumpIndex {
             .init("activity", "Activity", page: SettingsTab.activity.pageID,
                   ["tracking", "record activity", "apps used", "time per app", "timeline", "websites",
                    "document names", "titles", "excluded apps", "recaps", "daily pattern"]),
+            // After the tab, so "activity" opens the tab first.
+            .init("activity-categories", "Activity categories", page: NidusModel.activityOverridesPageID,
+                  section: "Categories", pageTitle: "Activity categories",
+                  ["count as", "counted differently", "recategorize", "distracting", "neutral", "role", "color", "colour"]),
+            .init(ActivitySettingsAnchor.endOfDay, "End of day card", page: SettingsTab.activity.pageID, section: "End of day",
+                  ["end of day", "evening", "5:30", "highlight", "tomorrow", "first step", "weekdays", "review", "summary"]),
+            .init(ActivitySettingsAnchor.timeAway, "Ask about time away", page: SettingsTab.activity.pageID, section: "Time away",
+                  ["away", "where were you", "idle", "labels", "bench", "meeting", "lunch", "gap", "came back"]),
+            // Not "Calendar ...": the Schedules check stays first for "calendar".
+            .init("activity-calendar", "Show calendar in Activity", page: SettingsTab.activity.pageID, section: "Tracking",
+                  ["calendar", "events", "event titles", "meetings", "band"]),
+            .init(ActivitySettingsAnchor.tracking, "Track all day", page: SettingsTab.activity.pageID, section: "Tracking",
+                  ["all day", "stop counting", "without input", "idle", "keep daily records", "retention", "window names",
+                   "page names", "excluded apps", "export activity", "accessibility", "window access", "website access",
+                   "track activity"]),
 
             // Stats
             .init("stats", "Stats", page: SettingsTab.stats.pageID,
@@ -191,6 +214,14 @@ enum SettingsJumpIndex {
                 return word.count > 3 && word.hasSuffix("s") && !word.hasSuffix("ss") ? String(word.dropLast()) : word
             }
     }
+}
+
+/// Where the Activity page's settings blocks are, for a jump to scroll to
+/// and open.
+enum ActivitySettingsAnchor {
+    static let endOfDay = "end-of-day"
+    static let timeAway = "time-away"
+    static let tracking = "tracking"
 }
 
 // MARK: - The state

@@ -14,6 +14,14 @@ enum AwayChoices {
         minutes == 0 ? "Off" : "\(minutes) minutes"
     }
 
+    /// What the line under the picker says. Off is the default, so it says
+    /// where time away can still be labelled.
+    static func askCaption(_ minutes: Int) -> String {
+        minutes == 0
+            ? "No card asks when you come back. To label time away, click an empty gap on the day in Activity."
+            : "When you come back after this long, a card asks what it was. It only asks when the Mac was left inside the hours below, and never during a strict session."
+    }
+
     /// A time of day as a date on today's calendar day, for a time picker.
     static func date(minute: Int, calendar: Calendar = .current) -> Date {
         calendar.date(byAdding: .minute, value: minute, to: calendar.startOfDay(for: Date())) ?? Date()
@@ -43,14 +51,22 @@ enum AwayChoices {
 struct AwaySettingsSection: View {
     @ObservedObject var model: NidusModel
     @State private var expanded: Bool
+    /// A jump to this section: each new one opens it.
+    var openRequest: UUID?
 
     /// `expanded` opens the section at once (renders).
-    init(model: NidusModel, expanded: Bool = false) {
+    init(model: NidusModel, expanded: Bool = false, openRequest: UUID? = nil) {
         self.model = model
-        _expanded = State(initialValue: expanded)
+        self.openRequest = openRequest
+        _expanded = State(initialValue: expanded || openRequest != nil)
     }
 
     var body: some View {
+        section
+            .onChange(of: openRequest) { _, request in if request != nil { expanded = true } }
+    }
+
+    private var section: some View {
         DisclosureGroup(isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Ask about time away", selection: model.binding(\.awayAskMinutes)) {
@@ -58,7 +74,7 @@ struct AwaySettingsSection: View {
                         Text(AwayChoices.askName(minutes)).tag(minutes)
                     }
                 }
-                Text("When you come back after this long, a card asks what it was. It only asks when the Mac was left inside the hours below, and never during a strict session.")
+                Text(AwayChoices.askCaption(model.awayAskMinutes))
                     .font(.caption).foregroundStyle(.secondary)
                 if model.awayAskMinutes > 0 {
                     HStack {

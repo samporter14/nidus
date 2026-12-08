@@ -13,14 +13,38 @@
 
 import Foundation
 
-/// The day the card was last shown on, kept in preferences. One day at a
-/// time: a new day starts with nothing shown.
+/// The day the card was last answered on, kept in preferences, and the
+/// offers made today that nobody answered. One day at a time: a new day
+/// starts with nothing shown.
 struct EndOfDayLedger: Codable, Equatable, Sendable {
+    /// The day the card was saved or closed by hand (0.8.0: the day it
+    /// appeared). Done for that day.
     var day: String = ""
+    /// The day of `offeredAt` and `offers`. Optional, so a 0.8.0 ledger
+    /// (only `day`) still reads.
+    var offeredDay: String?
+    /// When the card last came up unanswered on `offeredDay`.
+    var offeredAt: Date?
+    /// How often it came up on `offeredDay` and went without an answer
+    /// (timed out, replaced, or a session started).
+    var offers: Int?
 
     func wasShown(on day: String) -> Bool { !day.isEmpty && self.day == day }
 
+    /// Saved or closed by hand: nothing more today.
     mutating func record(on day: String) { self.day = day }
+
+    /// The card came up. Until it is answered, this counts as an offer.
+    mutating func offer(on day: String, at date: Date) {
+        offers = offeredDay == day ? (offers ?? 0) + 1 : 1
+        offeredDay = day
+        offeredAt = date
+    }
+
+    /// Unanswered offers on `day`, and the last of them.
+    func offers(on day: String) -> (count: Int, last: Date?) {
+        offeredDay == day ? (offers ?? 0, offeredAt) : (0, nil)
+    }
 }
 
 /// What Settings says about the card.
@@ -69,23 +93,37 @@ enum EndOfDay {
     static let duration: TimeInterval = 10 * 60
     /// The note's goal, which is also what tells it from a session's.
     static let noteGoal = "End of day"
+    /// It comes up only to someone at the Mac: input this recently.
+    static let recentInput: TimeInterval = 2 * 60
+    /// An offer nobody answered comes back once, no sooner than this.
+    static let offerAgainAfter: TimeInterval = 30 * 60
+    /// Offers a day, the first one included.
+    static let maximumOffers = 2
 
     // MARK: When
 
     /// Whether the card is due now: on, a day it runs, at or after the time
-    /// (and so before midnight), not shown yet today, at least half an hour
-    /// recorded, and no session running (the caller looks again when one
-    /// ends). "If the Mac is in use" needs no test here: the caller only
-    /// looks when time is being recorded.
+    /// (and so before midnight), not answered yet today, at least half an
+    /// hour recorded, no session running (the caller looks again when one
+    /// ends), and someone at the Mac: input in the last two minutes, since
+    /// saves of the day's record go on a while after anyone leaves. An offer
+    /// nobody answered (it timed out, another card replaced it, a session
+    /// started) comes back once, half an hour later at the soonest.
     static func isDue(now: Date, settings: EndOfDaySettings, lastShownDay: EndOfDayLedger, recordedSeconds: TimeInterval,
-                      sessionRunning: Bool, calendar: Calendar) -> Bool {
+                      sessionRunning: Bool, secondsSinceInput: TimeInterval, calendar: Calendar) -> Bool {
         guard settings.enabled, !sessionRunning else { return false }
         guard recordedSeconds >= minimumRecorded else { return false }
+        guard secondsSinceInput <= recentInput else { return false }
         if settings.weekdaysOnly, calendar.isDateInWeekend(now) { return false }
         let parts = calendar.dateComponents([.hour, .minute], from: now)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         guard minute >= settings.minute else { return false }
-        return !lastShownDay.wasShown(on: ActivityDayLog.key(for: now, calendar: calendar))
+        let day = ActivityDayLog.key(for: now, calendar: calendar)
+        guard !lastShownDay.wasShown(on: day) else { return false }
+        let offered = lastShownDay.offers(on: day)
+        guard offered.count < maximumOffers else { return false }
+        if let last = offered.last, now.timeIntervalSince(last) < offerAgainAfter { return false }
+        return true
     }
 
     // MARK: What

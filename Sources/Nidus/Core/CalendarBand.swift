@@ -56,6 +56,37 @@ enum CalendarBand {
 
     /// "Lab meeting · 10:00–11:00 AM · Work", for a hover. A merged block
     /// says how many events it holds.
+    /// The plan against what happened: what was in front during an event,
+    /// for its hover. "During this: Zoom 41 min · Safari 9 min · nothing
+    /// recorded 10 min". The three apps with the most time, time away by its
+    /// label, then what neither covers. An event still running says "so
+    /// far" and counts up to now; one not yet begun says nothing. Under a
+    /// minute isn't worth a part.
+    static func during(_ event: DateInterval, stretches: [FocusActivitySegment],
+                       away: [(name: String, interval: DateInterval)], now: Date) -> String? {
+        guard event.start < now else { return nil }
+        let running = now < event.end
+        let window = DateInterval(start: event.start, end: running ? now : event.end)
+        guard window.duration > 0 else { return nil }
+        var byApp: [String: TimeInterval] = [:]
+        for part in ActivityDayLog.slice(stretches, to: [window]) { byApp[part.appName, default: 0] += part.seconds }
+        var byLabel: [String: TimeInterval] = [:]
+        for item in away {
+            guard let overlap = item.interval.intersection(with: window), overlap.duration > 0 else { continue }
+            byLabel[item.name, default: 0] += overlap.duration
+        }
+        func ranked(_ table: [String: TimeInterval]) -> [(String, TimeInterval)] {
+            table.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }.map { ($0.key, $0.value) }
+        }
+        let apps = ranked(byApp).prefix(3), labels = ranked(byLabel)
+        let covered = byApp.values.reduce(0, +) + byLabel.values.reduce(0, +)
+        let missing = max(0, window.duration - covered)
+        var parts = (Array(apps) + labels).filter { $0.1 >= 60 }.map { "\($0.0) \(ActivityDuration.string($0.1))" }
+        if missing >= 60 { parts.append("nothing recorded \(ActivityDuration.string(missing))") }
+        guard !parts.isEmpty else { return nil }
+        return (running ? "So far: " : "During this: ") + parts.joined(separator: " \u{00B7} ")
+    }
+
     static func hoverText(_ item: CalendarBandItem) -> String {
         let time = item.start.formatted(date: .omitted, time: .shortened) + "–" + item.end.formatted(date: .omitted, time: .shortened)
         let name = item.mergedCount > 1 ? "\(item.mergedCount) events" : (item.title.isEmpty ? "Event" : item.title)

@@ -103,6 +103,23 @@ extension RenderSurfaces {
         await shoot(card(sample.ribbon(by: .category(categorizer), labels: labels), band: .hidden),
                     width: 640, height: 200, name: "calendar-band-hidden", in: directory)
 
+        // Plan against actual (0.8.1): an event's hover says what was in front
+        // during it. Two past events, and one still running at 2:45 PM.
+        let appRibbon = sample.ribbon(by: .app, labels: labels)
+        let lab = items.first { $0.title == "Lab meeting" }, office = items.first { $0.title == "Office hours" }
+        let seminar = items.first { $0.title == "Group seminar" }
+        let callouts = [(lab, sample.at(19)), (office, sample.at(19)), (seminar, sample.at(14.75))].compactMap { item, now in
+            item.map { ActivityDayRibbon.callout(of: $0, ribbon: appRibbon, stretches: sample.stretches, now: now) }
+        }
+        await shoot(NidusSettingsPage {
+            NidusSettingsCard {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(callouts.indices, id: \.self) { ActivityHoverCalloutView(callout: callouts[$0]) }
+                }
+                .padding(8)
+            }
+        }, width: 820, height: 220, name: "calendar-band-during", in: directory)
+
         // The label chips a click on a gap opens, and on a labelled block.
         let gap = DateInterval(start: sample.at(12.2), end: sample.at(12.85))
         let gapTarget = ActivityAwayTarget(interval: gap)

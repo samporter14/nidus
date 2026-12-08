@@ -78,6 +78,36 @@ struct SettingsJumpIndexTests {
         #expect(top("meetings")?.tab == .schedules)
     }
 
+    @Test func the072And080SettingsCanBeFound() {
+        #expect(top("allowance")?.id == "daily-allowance")
+        #expect(top("target")?.id == "daily-target")
+        #expect(top("away")?.id == ActivitySettingsAnchor.timeAway)
+        #expect(top("end of day")?.id == ActivitySettingsAnchor.endOfDay)
+        #expect(top("highlight")?.id == ActivitySettingsAnchor.endOfDay)
+        #expect(top("track all day")?.id == ActivitySettingsAnchor.tracking)
+        #expect(top("botanical")?.id == "botanical-stamps")
+        #expect(ids("count as").contains("activity-categories"))
+        #expect(top("recategorize")?.id == "activity-categories")
+        #expect(ids("calendar").contains("activity-calendar"), "calendar reaches Activity's band too")
+        #expect(top("work")?.page == NidusModel.workPageID)
+    }
+
+    @Test func activityBlocksScrollToTheirPlace() {
+        for id in [ActivitySettingsAnchor.endOfDay, ActivitySettingsAnchor.timeAway, ActivitySettingsAnchor.tracking] {
+            let entry = SettingsJumpIndex.entries.first { $0.id == id }
+            #expect(entry?.tab == .activity && entry?.anchor == id, "\(id)")
+        }
+        #expect(SettingsJumpIndex.entries.first { $0.id == "activity-calendar" }?.anchor == ActivitySettingsAnchor.tracking)
+        #expect(SettingsJumpIndex.entries.first { $0.id == "daily-target" }?.anchor == "categories")
+        #expect(SettingsJumpIndex.entries.first { $0.id == "botanical-stamps" }?.anchor == "botanical-stamps")
+        #expect(top("activity")?.id == "activity", "the tab still comes first")
+    }
+
+    @Test func theFirstRunGuideIsNotOffered() {
+        #expect(!SettingsJumpIndex.entries.contains { $0.id == "get-started" },
+                "it exists only until the first session and can't be brought back")
+    }
+
     @Test func inboxFindsTheInboxPage() {
         #expect(top("inbox")?.page == NidusModel.inboxPageID)
         #expect(SettingsRoute.resolve(top("inbox")!.page) == SettingsRoute(tab: .general, pushes: true))

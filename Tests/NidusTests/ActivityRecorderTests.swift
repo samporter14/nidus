@@ -1058,3 +1058,41 @@ extension ActivityRecorderTests {
         #expect(ask(1) && box.calls >= 4, "A clock set back never trusts an entry from the future")
     }
 }
+
+@MainActor
+@Suite("Activity recorder: time-zone changes")
+struct TimeZoneChangeTests {
+    @Test func aNewZoneCutsDaysAtItsOwnMidnight() {
+        // 22:00 UTC on Nov 4 is 07:00 on Nov 5 in Tokyo.
+        let rig = Rig(at: "2026-11-04T22:00:00Z")
+        rig.start(Rig.word)
+        rig.work(600)
+        rig.recorder.timeZoneDidChange(to: TimeZone(identifier: "Asia/Tokyo")!)
+        #expect(rig.recorder.today().day == "2026-11-05", "today is the new zone's date")
+        rig.work(600)
+        rig.recorder.stop()
+        #expect(rig.day("2026-11-04")?.seconds == 600, "what came before stays in its own day's file")
+        #expect(rig.day("2026-11-05")?.seconds == 600)
+        #expect(rig.day("2026-11-05")?.stretches.allSatisfy { $0.end > $0.start } == true)
+    }
+
+    @Test func theSameDayInTheNewZoneKeepsCounting() {
+        let rig = Rig(at: "2026-11-04T12:00:00Z")
+        rig.start(Rig.word)
+        rig.work(300)
+        rig.recorder.timeZoneDidChange(to: TimeZone(identifier: "America/New_York")!)  // 07:00 the same day
+        rig.work(300)
+        rig.recorder.stop()
+        #expect(rig.day("2026-11-04")?.seconds == 600, "nothing lost or counted twice")
+    }
+
+    @Test func theSameZoneChangesNothing() {
+        let rig = Rig()
+        rig.start(Rig.word)
+        rig.work(120)
+        rig.recorder.timeZoneDidChange(to: TimeZone(identifier: "UTC")!)
+        rig.work(120)
+        #expect(rig.stretches.count == 1)
+        #expect(rig.total == 240)
+    }
+}

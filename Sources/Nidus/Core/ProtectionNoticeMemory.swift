@@ -12,9 +12,16 @@ struct ProtectionNoticeMemory: Equatable {
         self.acknowledged = Array(acknowledged.suffix(Self.limit))
     }
 
-    mutating func nextWarnings(for relevant: [String]) -> [String] {
+    /// The warnings to show for `relevant` gaps. `resolved` are gaps known
+    /// to have closed (the browser is running and answering): an
+    /// acknowledgement of one is forgotten, so if it opens again it warns
+    /// again (0.8.1; an acknowledgement was for good). A gap that is merely
+    /// not relevant now (its browser closed) keeps its acknowledgement.
+    mutating func nextWarnings(for relevant: [String], resolved: [String] = []) -> [String] {
         let relevantSet = Set(relevant)
         presented.removeAll { !relevantSet.contains($0) }
+        let closed = Set(resolved).subtracting(relevantSet)
+        if !closed.isEmpty { acknowledged.removeAll { closed.contains($0) } }
         let known = Set(acknowledged + presented)
         return Array(relevant.filter { !known.contains($0) }.prefix(Self.limit))
     }

@@ -62,7 +62,16 @@ struct ActivityCountAsMenu: View {
     var body: some View {
         let current = model.activityAssignment(appID: target.appID, site: target.site, url: target.url,
                                                project: target.project)
+        let categorizer = model.activityCategorizer
+        let why = categorizer.explain(appID: target.appID ?? "", site: target.site, url: target.url, title: target.project)
         Menu("Count \(target.label) as") {
+            // Why it counts where it does, muted; the rule's own page when
+            // the rule lives on one.
+            Text(verbatim: categorizer.reason(why, subject: target.label))
+            if why.isCategoryRule, let group = why.group {
+                Button("Edit \(categorizer.label(of: group).name)\u{2026}") { model.openActivityGroupPage(group) }
+            }
+            Divider()
             choice(model.workGroup.name, .work, current)
             ForEach(model.categories) { choice($0.name, .category($0.id), current) }
             choice(ActivityCategorizer.uncategorizedName, .uncategorized, current)

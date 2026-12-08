@@ -161,6 +161,10 @@ struct ActivityWeekGlance: View {
                 Text("Nothing to compare with yet: the seven days before are empty.")
                     .font(.solanum(.caption))
                     .foregroundStyle(Solanum.inkMuted)
+            } else if week.comparesFinishedDays {
+                Text(verbatim: ActivityWeek.inProgressCaption)
+                    .font(.solanum(.caption))
+                    .foregroundStyle(Solanum.inkMuted)
             }
         }
     }
@@ -182,7 +186,8 @@ struct ActivityWeekGlance: View {
     private func description(of delta: ActivityWeek.Delta) -> String {
         let total = "\(delta.name), \(ActivityDuration.string(delta.thisWeek)) in these seven days"
         guard week.hasLastWeek else { return total }
-        if abs(delta.change) < 60 { return total + ", about the same as the seven before" }
-        return total + ", \(ActivityDuration.string(abs(delta.change))) \(delta.change > 0 ? "more" : "less") than the seven before"
+        let against = week.comparesFinishedDays ? "the same days the week before, today left out" : "the seven before"
+        if abs(delta.change) < 60 { return total + ", about the same as \(against)" }
+        return total + ", \(ActivityDuration.string(abs(delta.change))) \(delta.change > 0 ? "more" : "less") than \(against)"
     }
 }

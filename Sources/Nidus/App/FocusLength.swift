@@ -35,7 +35,7 @@ enum FocusLength {
     static func label(durationMinutes: Int, until target: Date?, now: Date,
                       locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) -> String {
         if let target = pending(target, now: now) {
-            return "Until " + FocusFormat.clockTime(target, locale: locale, timeZone: timeZone)
+            return FocusFormat.until(target, now: now, locale: locale, timeZone: timeZone)
         }
         return FocusFormat.duration(minutes: durationMinutes)
     }
@@ -82,6 +82,19 @@ struct StartTitle: Equatable {
 
 extension FocusFormat {
     /// The time of day in the reader's own style: "3:40 PM", or "15:40".
+    /// "Until 3:30 PM" for a time later today. A time that has already
+    /// passed today means tomorrow ("until 5pm" typed at 6), a session of
+    /// most of a day: it says so, and how long ("Until 5:00 PM tomorrow ·
+    /// 23 hr").
+    static func until(_ target: Date, now: Date, locale: Locale = .autoupdatingCurrent,
+                      timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let label = "Until " + clockTime(target, locale: locale, timeZone: timeZone)
+        guard !calendar.isDate(target, inSameDayAs: now) else { return label }
+        return label + " tomorrow \u{00B7} " + duration(minutes: FocusDurationParser.minutes(until: target, from: now))
+    }
+
     static func clockTime(_ date: Date, locale: Locale = .autoupdatingCurrent,
                           timeZone: TimeZone = .autoupdatingCurrent) -> String {
         date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone))
@@ -129,7 +142,7 @@ struct CustomLengthDraft: Equatable {
         case .success(.minutes(let minutes)):
             return .preview(FocusFormat.duration(minutes: minutes))
         case .success(.until(let target)):
-            return .preview("Until " + FocusFormat.clockTime(target, locale: locale, timeZone: timeZone))
+            return .preview(FocusFormat.until(target, now: now, locale: locale, timeZone: timeZone))
         // Half typed ("1h", "unt") or nothing yet: no scolding while writing.
         case .failure:
             return .hint(Self.example)

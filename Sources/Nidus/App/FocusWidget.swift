@@ -229,16 +229,42 @@ struct FocusWidget: View {
         .accessibilityValue(moreOpen ? "Expanded" : "Collapsed")
     }
 
-    /// What Start will block, in one line, while the menu for it is hidden.
+    /// What Start will block, in one line under Start, and the place to
+    /// change it: the same ticks as the menu behind More, quiet until used.
     @ViewBuilder private var blockingSummary: some View {
         let summary = model.composerSelectionSummary
-        Label(model.composerMode == .allow ? "Only \(summary) allowed" : "Blocks \(summary)",
-              systemImage: model.composerMode == .allow ? "checkmark.shield" : "nosign")
-            .font(.solanum(.caption))
+        let allow = model.composerMode == .allow
+        let title = allow ? "Only \(summary) allowed" : "Blocks \(summary)"
+        // At most the popover's width: a long list ends in "…" (the
+        // accessibility value keeps it whole) rather than running past the
+        // edges. Left-aligned, sized to its words below that.
+        HStack(spacing: 0) {
+        Menu {
+            categoryMenuItems
+        } label: {
+            HStack(spacing: NidusSpacing.xs) {
+                Label(title, systemImage: allow ? "checkmark.shield" : "nosign")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.solanum(.label, weight: .regular))
             .foregroundStyle(Solanum.inkMuted)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, 2)
+        }
+        // Plain, so the label is drawn as written: muted, with its chevron.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 2)
+        .contentShape(Rectangle())
+        .help("Choose what this session blocks")
+        .accessibilityLabel(allow ? "Allowed categories" : "Blocked categories")
+        .accessibilityValue(summary)
+            Spacer(minLength: 0)
+        }
     }
 
     private var moreContent: some View {
@@ -532,16 +558,7 @@ struct FocusWidget: View {
 
     private var categoryMenu: some View {
         Menu {
-            ForEach(model.categories) { category in
-                Toggle(isOn: Binding(
-                    get: { model.isComposerCategorySelected(category) },
-                    set: { _ in model.toggleComposerCategory(category) }
-                )) {
-                    Label(category.name, systemImage: category.symbol)
-                }
-            }
-            Divider()
-            Button("Edit categories…") { model.openSettings(.blocking) }
+            categoryMenuItems
         } label: {
             menuLabel(
                 model.composerMode == .allow ? "Only \(model.composerSelectionSummary)" : model.composerSelectionSummary,
@@ -553,6 +570,20 @@ struct FocusWidget: View {
         .controlSize(.large)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(model.composerMode == .allow ? "Allowed categories" : "Blocked categories")
+    }
+
+    /// The categories to tick for this start, shared by both menus.
+    @ViewBuilder private var categoryMenuItems: some View {
+        ForEach(model.categories) { category in
+            Toggle(isOn: Binding(
+                get: { model.isComposerCategorySelected(category) },
+                set: { _ in model.toggleComposerCategory(category) }
+            )) {
+                Label(category.name, systemImage: category.symbol)
+            }
+        }
+        Divider()
+        Button("Edit categories…") { model.openSettings(.blocking) }
     }
 
     private func menuLabel(_ title: String, symbol: String) -> some View {

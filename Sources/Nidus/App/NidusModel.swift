@@ -141,6 +141,7 @@ final class NidusModel: NSObject, ObservableObject {
         // A demo or render draws sample sessions and breaks, some with rules
         // of their own: none of them may quit an app or ask a browser.
         controller.blocksNothing = Demo.isActive
+        if !Demo.isActive { controller.lockedAtLaunch = FocusController.screenIsLockedNow }
         applyPresetUpdates()
         resumeNotes = ResumeNoteStore(url: host.environment.containerDirectory.appendingPathComponent(ResumeNoteStore.fileName))
         Self.removePlaqueLeftovers(directory: host.environment.containerDirectory, preferences: host.preferences)
@@ -627,6 +628,13 @@ final class NidusModel: NSObject, ObservableObject {
         }
         if isActive || isOnBreak { dismissBrickOffer() }
         dropSnoozeWaitIfMoot()
+        // The Focus filter's note follows its session into the break and
+        // the session after it, so turning the Focus off ends those too.
+        if !Demo.isActive {
+            FocusFilter.follow(event, sessionStartedAt: sessionStartedAt,
+                               sessionIsContinuation: engine?.session?.plan.isContinuation ?? false,
+                               onBreak: isOnBreak)
+        }
         switch event {
         case .started:
             // After the start's own cards, so this one isn't swept away.
@@ -654,8 +662,18 @@ final class NidusModel: NSObject, ObservableObject {
             setupDraft = nil
             selectedResumeNoteID = nil
             host?.hud.dismiss(id: Self.breakHUDID)
-            // Last week's recap can wait; this session is now.
+            // Last week's recap can wait; this session is now. A recap swept
+            // away by the start was barely seen: it comes back at the next
+            // quiet moment instead of being spent.
+            if let host {
+                let shown: String = preference(Key.weeklyRecapShown, default: "")
+                let kept = WeeklyRecap.shownWeek(shown, afterStartDismissing: host.hud.isShowing(id: Self.recapHUDID))
+                if kept != shown { setPreference(kept, Key.weeklyRecapShown) }
+            }
             host?.hud.dismiss(id: Self.recapHUDID)
+            // So can the end of the day: it goes unanswered, and comes back
+            // once, later (EndOfDay.isDue).
+            host?.hud.dismiss(id: Self.endOfDayHUDID)
             menuBar?.closePopover()
             menuBar?.sessionDidStart()
         case .ended(let reason, let final):

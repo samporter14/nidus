@@ -95,7 +95,11 @@ enum ActivityAway {
 
     /// "Ask about time away": Off (0) or a threshold in minutes.
     static let thresholdChoices = [0, 10, 15, 30, 60]
-    static let defaultThresholdMinutes = 15
+    /// Off until it is turned on (0.8.1; 0.8.0 asked after 15 minutes). A
+    /// preference nobody set follows this, so the card stops for anyone who
+    /// never chose a threshold. Gaps can be labelled on the day ribbon either
+    /// way.
+    static let defaultThresholdMinutes = 0
     /// Gaps shorter than this offer no chips on the ribbon.
     static let laterMinimum: TimeInterval = 5 * 60
     /// The card goes by itself after this, which is Skip.

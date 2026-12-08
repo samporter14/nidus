@@ -18,13 +18,18 @@ that provider handles syncing outside Nidus.
 
 ## Workspace behavior of external starts
 
-Links, Shortcuts actions and the JSON command use the saved setup's session
-choices, but do not open its documents, folders or web pages, and do not run
-its start/end Shortcuts (including inherited Settings Shortcuts). This keeps
-a link from a web page from triggering those side effects. The setup is not
-edited. Its blocking, strictness, duration and project still apply; existing
-apps-to-open behavior is retained. Start the setup inside Nidus to use its
-full workspace.
+A link (`nidus://start?preset=...`) uses the saved setup's session choices
+but does not open its documents, folders or web pages, and does not run its
+start/end Shortcuts (including inherited Settings Shortcuts): a link can come
+from a web page, and this keeps one from triggering those side effects. Its
+blocking, strictness, duration and project still apply, and apps to open
+behave as usual. The setup is not edited. Start the setup inside Nidus to use
+its full workspace.
+
+A Shortcuts action, the JSON command and a Focus filter are your own, not a
+web page's, so they start the setup whole: its documents, folders and web
+pages open and its start/end Shortcuts run, as if it were started in Nidus.
+A start with no setup runs Settings' Shortcuts, as before.
 
 ## Shortcuts actions
 
@@ -131,6 +136,37 @@ list app actions, but that's untested here.
 
 For a keyboard shortcut, make a shortcut that runs Start Focus (or Toggle
 Focus). Then open the shortcut's details and give it a key.
+
+## Focus filter
+
+In System Settings → Focus, choose a Focus, then Focus Filters → Add Filter →
+Nidus. The filter has two choices:
+
+- **Setup.** Turning that Focus on starts the setup, whole (see above).
+- **Use what Nidus has ticked.** Turning that Focus on starts what the
+  popover has ticked, in its mode, open-ended: it runs until
+  the Focus turns off, with no break. If Strict mode is on in Settings it
+  takes the popover's length instead, since the filter never ends a strict
+  session. With nothing ticked it starts nothing.
+
+A setup picked as well wins over the switch. With neither, the filter does
+nothing when the Focus turns on.
+
+Turning the Focus off ends the session the filter started. If that session
+ran its length into a break, it ends the break, so nothing starts after it,
+or the session that followed the break. It never ends a strict session or one
+you started yourself, and it does nothing if a session or a break was already
+on when the Focus turned on. The filter's note of its session is kept in
+Nidus's preferences, so this holds across a quit and relaunch.
+
+Each time macOS runs the filter, Nidus writes one line to the system log
+(subsystem `local.sam.nidus`, category `focusFilter`): on or off, which
+choice, and what it did. Setup names are not logged. macOS 26.5 is reported to
+have stopped running Focus filters at all; the log shows whether it ran:
+
+```
+log show --last 1h --predicate 'subsystem == "local.sam.nidus" AND category == "focusFilter"'
+```
 
 ## Links
 
