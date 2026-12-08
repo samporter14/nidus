@@ -19,6 +19,7 @@ final class FakeFilterTarget: FocusFilterTarget {
     var sessionStartedAt: Date?
     private var clock = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
+    var startsStrict: Bool { get { inner.defaultStrict } set { inner.defaultStrict = newValue } }
     var commandStatus: FocusStatus { inner.commandStatus }
     var setups: [FocusSetup] { get { inner.setups } set { inner.setups = newValue } }
     var categories: [FocusCategory] { inner.categories }
@@ -224,5 +225,219 @@ struct FocusFilterRunTests {
             #expect(try FocusFilter.activate(setupID: id, on: target, marker: marker) == .keptWhatWasOn)
         }
         #expect(target.inner.started.count == 1)
+    }
+}
+
+// MARK: - 0.8.1: what Nidus has ticked, and the break and session after
+
+extension FakeFilterTarget {
+    /// The session ran its length into a break, as the engine reports it.
+    func runIntoBreak(marker: FocusFilterMarker) {
+        guard let startedAt = sessionStartedAt else { return }
+        let final = SessionState(plan: plan(25), startedAt: startedAt, phase: .running(deadline: startedAt), budget: 1500)
+        inner.state = .onBreak
+        sessionStartedAt = nil
+        FocusFilter.follow(.ended(.completed, final), sessionStartedAt: nil, sessionIsContinuation: false,
+                           onBreak: true, marker: marker)
+    }
+
+    /// The break ran out and the next session began.
+    func breakHandsOver(marker: FocusFilterMarker, at date: Date) {
+        inner.state = .running
+        sessionStartedAt = date
+        FocusFilter.follow(.started, sessionStartedAt: date, sessionIsContinuation: true, onBreak: false, marker: marker)
+    }
+}
+
+@MainActor
+struct FocusFilterTickedTests {
+    private func rig() -> (FakeFilterTarget, FocusFilterMarker, UserDefaults, String, String) {
+        let (defaults, name) = freshDefaults()
+        let target = FakeFilterTarget()
+        var setup = FocusSetup(name: "Writing")
+        setup.categoryIDs = ["video"]
+        target.setups = [setup]
+        return (target, FocusFilterMarker(defaults: defaults), defaults, name, setup.id.uuidString)
+    }
+
+    @Test func theChoiceIsOnWhenEitherIsSetAndTheSetupWins() {
+        #expect(FocusFilterChoice(setupID: nil, usesPopover: false) == .off)
+        #expect(FocusFilterChoice(setupID: nil, usesPopover: true) == .popover)
+        #expect(FocusFilterChoice(setupID: "a", usesPopover: false) == .setup("a"))
+        #expect(FocusFilterChoice(setupID: "a", usesPopover: true) == .setup("a"))
+    }
+
+    @Test func onWithTheTickedChoiceStartsOpenEndedAndRemembersIt() throws {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(try FocusFilter.activate(setupID: nil, on: target, marker: marker) == .started)
+        let request = try #require(target.inner.started.first)
+        #expect(request.minutes == 0, "until the Focus turns off")
+        #expect(request.breakMinutes == 0)
+        #expect(request.asksBrowserAccess == false)
+        #expect(request.categoryIDs == nil, "the popover's ticks")
+        #expect(target.inner.isOpenEnded)
+        #expect(marker.startedAt == target.sessionStartedAt)
+    }
+
+    @Test func offEndsTheTickedSession() throws {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        try FocusFilter.activate(setupID: nil, on: target, marker: marker)
+        #expect(FocusFilter.deactivate(on: target, marker: marker) == .ended)
+        #expect(target.inner.state == .idle)
+        #expect(marker.startedAt == nil)
+    }
+
+    @Test func onDuringASessionOrABreakChangesNothing() throws {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        target.startByHand(at: Date(timeIntervalSinceReferenceDate: 5))
+        #expect(try FocusFilter.activate(setupID: nil, on: target, marker: marker) == .keptWhatWasOn)
+        target.inner.state = .onBreak
+        target.sessionStartedAt = nil
+        #expect(try FocusFilter.activate(setupID: nil, on: target, marker: marker) == .keptWhatWasOn)
+        #expect(target.inner.started.isEmpty)
+        #expect(marker.startedAt == nil)
+    }
+
+    @Test func strictModeKeepsThePopoversLength() throws {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        target.startsStrict = true
+        try FocusFilter.activate(setupID: nil, on: target, marker: marker)
+        let request = try #require(target.inner.started.first)
+        #expect(request.minutes == nil, "the popover's length, not open-ended")
+        #expect(target.inner.isStrict)
+        #expect(!target.inner.isOpenEnded)
+    }
+
+    @Test func nothingTickedFailsLikeNothingToBlock() {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        target.inner.defaultCategoryIDs = []
+        #expect(throws: FocusIntentError.nothingToBlock) {
+            try FocusFilter.activate(setupID: nil, on: target, marker: marker)
+        }
+        #expect(marker.startedAt == nil)
+    }
+
+    @Test func aSetupAndTheSwitchTogetherStartTheSetup() throws {
+        let (target, marker, defaults, name, id) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let choice = FocusFilterChoice(setupID: id, usesPopover: true)
+        guard case .setup(let chosen) = choice else { Issue.record("the setup wins"); return }
+        try FocusFilter.activate(setupID: chosen, on: target, marker: marker)
+        let request = try #require(target.inner.started.first)
+        #expect(request.categoryIDs == ["video"], "the setup's categories")
+        #expect(request.minutes != 0)
+    }
+
+    @Test func offWithBothAtTheirDefaultsAndNoNoteDoesNothing() {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        target.startByHand(at: Date(timeIntervalSinceReferenceDate: 5))
+        #expect(FocusFilterChoice(setupID: nil, usesPopover: false) == .off)
+        #expect(FocusFilter.deactivate(on: target, marker: marker) == .nothingToEnd)
+        #expect(target.inner.endCalls == 0)
+        #expect(target.inner.state == .running)
+    }
+
+    @Test func offDuringTheBreakEndsItAndNothingStartsAfter() throws {
+        let (target, marker, defaults, name, id) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        try FocusFilter.activate(setupID: id, on: target, marker: marker)
+        target.runIntoBreak(marker: marker)
+        #expect(marker.onBreak)
+        // A relaunch in the break: a new reader of the same note.
+        #expect(FocusFilter.deactivate(on: target, marker: FocusFilterMarker(defaults: defaults)) == .ended)
+        #expect(target.inner.state == .idle, "the break ended, so no session follows it")
+        #expect(marker.startedAt == nil)
+        #expect(!marker.onBreak)
+    }
+
+    @Test func offDuringTheFollowOnSessionEndsIt() throws {
+        let (target, marker, defaults, name, id) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        try FocusFilter.activate(setupID: id, on: target, marker: marker)
+        target.runIntoBreak(marker: marker)
+        let next = Date(timeIntervalSinceReferenceDate: 900_000_000)
+        target.breakHandsOver(marker: marker, at: next)
+        #expect(marker.startedAt == next)
+        #expect(!marker.onBreak)
+        #expect(FocusFilter.deactivate(on: target, marker: marker) == .ended)
+        #expect(target.inner.state == .idle)
+    }
+
+    @Test func aStrictFollowOnIsNotEnded() throws {
+        let (target, marker, defaults, name, id) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        try FocusFilter.activate(setupID: id, on: target, marker: marker)
+        target.runIntoBreak(marker: marker)
+        target.breakHandsOver(marker: marker, at: Date(timeIntervalSinceReferenceDate: 900_000_000))
+        target.inner.isStrict = true
+        #expect(FocusFilter.deactivate(on: target, marker: marker) == .leftRunning)
+        #expect(target.inner.state == .running)
+    }
+
+    @Test func aSessionStartedByHandAfterTheFiltersEndedIsLeftAlone() throws {
+        let (target, marker, defaults, name, id) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        try FocusFilter.activate(setupID: id, on: target, marker: marker)
+        target.runIntoBreak(marker: marker)
+        // The user ends the break; later starts a session of their own.
+        target.inner.state = .idle
+        FocusFilter.follow(.breakEnded, sessionStartedAt: nil, sessionIsContinuation: false, onBreak: false, marker: marker)
+        #expect(marker.startedAt == nil)
+        target.startByHand(at: Date(timeIntervalSinceReferenceDate: 950_000_000))
+        FocusFilter.follow(.started, sessionStartedAt: target.sessionStartedAt, sessionIsContinuation: false,
+                           onBreak: false, marker: marker)
+        #expect(FocusFilter.deactivate(on: target, marker: marker) == .nothingToEnd)
+        #expect(target.inner.state == .running)
+    }
+
+    @Test func aBreakAfterSomeoneElsesSessionIsNotTheFilters() throws {
+        let (target, marker, defaults, name, _) = rig()
+        defer { defaults.removePersistentDomain(forName: name) }
+        marker.startedAt = Date(timeIntervalSinceReferenceDate: 42)
+        target.startByHand(at: Date(timeIntervalSinceReferenceDate: 43))
+        target.runIntoBreak(marker: marker)
+        #expect(!marker.onBreak, "only the filter's own session hands its note to the break")
+    }
+}
+
+/// The note follows a real engine's session into its break and the next
+/// session, and survives a relaunch in between.
+@MainActor
+struct FocusFilterEngineChainTests {
+    @Test func theNoteFollowsTheEngineThroughABreakAndARelaunch() {
+        let (defaults, name) = freshDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let marker = FocusFilterMarker(defaults: defaults)
+        let h = Harness()
+        h.engine.breakLength = 5 * minute
+        func wire(_ engine: SessionEngine) {
+            engine.onEvent = { event in
+                FocusFilter.follow(event, sessionStartedAt: engine.session?.startedAt,
+                                   sessionIsContinuation: engine.session?.plan.isContinuation ?? false,
+                                   onBreak: engine.isOnBreak, marker: marker)
+            }
+        }
+        wire(h.engine)
+        h.engine.start(plan(25))
+        marker.startedAt = h.engine.session?.startedAt
+        h.clock.advance(25 * minute)
+        h.engine.tick()
+        #expect(h.engine.isOnBreak)
+        #expect(marker.onBreak)
+
+        let (engine, _) = h.relaunch()
+        engine.breakLength = 5 * minute
+        wire(engine)
+        h.clock.advance(5 * minute)
+        engine.tick()
+        #expect(engine.isRunning)
+        #expect(marker.startedAt == engine.session?.startedAt, "the note moved to the follow-on session")
+        #expect(!marker.onBreak)
     }
 }

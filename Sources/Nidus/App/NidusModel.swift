@@ -628,6 +628,13 @@ final class NidusModel: NSObject, ObservableObject {
         }
         if isActive || isOnBreak { dismissBrickOffer() }
         dropSnoozeWaitIfMoot()
+        // The Focus filter's note follows its session into the break and
+        // the session after it, so turning the Focus off ends those too.
+        if !Demo.isActive {
+            FocusFilter.follow(event, sessionStartedAt: sessionStartedAt,
+                               sessionIsContinuation: engine?.session?.plan.isContinuation ?? false,
+                               onBreak: isOnBreak)
+        }
         switch event {
         case .started:
             // After the start's own cards, so this one isn't swept away.
