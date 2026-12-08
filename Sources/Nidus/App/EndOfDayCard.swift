@@ -13,7 +13,10 @@
 //  without making Nidus the active app, stays up while the pointer is on it
 //  or a field holds the keyboard (as the wrap-up card's next step does), and
 //  never takes the keyboard on its own. The card is shown only while another
-//  card is not, and the ledger is written only once it has appeared.
+//  card is not, and only to someone at the Mac. Its appearing is an offer;
+//  the day is done once it is saved or closed by hand (0.8.1). An offer that
+//  timed out, was replaced or was swept away by a session start comes back
+//  once, half an hour later at the soonest.
 //
 
 import SwiftUI
@@ -40,7 +43,7 @@ extension NidusModel {
         let calendar = Calendar.current
         let day = ActivityDayLog.key(for: now, calendar: calendar)
         let ledger = endOfDayLedger
-        guard !ledger.wasShown(on: day) else { return }
+        guard !ledger.wasShown(on: day), ledger.offers(on: day).count < EndOfDay.maximumOffers else { return }
         // The time and the day of the week come before anything is read.
         let settings = endOfDaySettings
         let parts = calendar.dateComponents([.hour, .minute], from: now)
@@ -53,7 +56,8 @@ extension NidusModel {
         let log = controller.activityRecorder.today().hiding(controller.activityExcludedApps)
         guard log.day == day else { return }
         guard EndOfDay.isDue(now: now, settings: settings, lastShownDay: ledger, recordedSeconds: log.seconds,
-                             sessionRunning: false, calendar: calendar) else { return }
+                             sessionRunning: false, secondsSinceInput: controller.activityRecorder.secondsSinceInput,
+                             calendar: calendar) else { return }
         let categorizer = activityCategorizer
         let sessions = controller.history.sessions
         endOfDayTask = Task { [weak self] in
@@ -65,9 +69,16 @@ extension NidusModel {
             // The world may have moved while this was worked out.
             guard !isActive, presentEndOfDayHUD(summary, day: day) else { return }
             var ledger = endOfDayLedger
-            ledger.record(on: day)
+            ledger.offer(on: day, at: now)
             endOfDayLedger = ledger
         }
+    }
+
+    /// Saved or closed by hand: the day is done.
+    private func answerEndOfDay(day: String) {
+        var ledger = endOfDayLedger
+        ledger.record(on: day)
+        endOfDayLedger = ledger
     }
 
     /// Shows the card unless another one is up. True when it was shown.
@@ -84,7 +95,10 @@ extension NidusModel {
         ) { [weak self] in
             EndOfDayCard(summary: summary, draft: draft,
                          save: { self?.saveEndOfDay(draft) },
-                         done: { self?.host?.hud.dismiss(id: Self.endOfDayHUDID) })
+                         done: {
+                             self?.answerEndOfDay(day: day)
+                             self?.host?.hud.dismiss(id: Self.endOfDayHUDID)
+                         })
         }
         guard host.hud.present(request) else { return false }
         host.feedback.play(.tick)
@@ -95,6 +109,7 @@ extension NidusModel {
     /// (no session, no history entry), and the highlight goes into the day's
     /// file through the recorder. Then the card goes.
     func saveEndOfDay(_ draft: EndOfDayDraft) {
+        answerEndOfDay(day: draft.day)
         if let note = EndOfDay.resumeNote(from: draft.step, now: Date()) {
             resumeNotes?.add(note)
             selectedResumeNoteID = nil
@@ -213,6 +228,7 @@ struct EndOfDayCard: View {
     let draft: EndOfDayDraft
     var save: () -> Void = {}
     var done: () -> Void = {}
+    @FocusState private var focus: EndOfDayFieldID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: NidusSpacing.md) {
@@ -232,18 +248,21 @@ struct EndOfDayCard: View {
                 EndOfDayField(title: "Tomorrow\u{2019}s first step", prompt: "Where will you pick up?",
                               text: Binding(get: { draft.step }, set: { draft.step = $0 }),
                               help: "Optional. Up to \(ResumeNote.textLimit) characters. A web address in it opens when you pick this up.",
-                              submit: submit, escape: done)
+                              id: .step, focus: $focus,
+                              submit: { EndOfDayReturn.inStep(draft: draft, moveToHighlight: { focus = .highlight }, save: save) },
+                              escape: done)
                 EndOfDayField(title: "Highlight", prompt: "One line about today",
                               text: Binding(get: { draft.highlight }, set: { draft.highlight = $0 }),
                               help: "Optional. One line, up to \(ActivityDayLog.highlightLimit) characters, shown on this day in Activity.",
-                              submit: submit, escape: done)
+                              id: .highlight, focus: $focus,
+                              submit: { EndOfDayReturn.inHighlight(draft: draft, save: save) }, escape: done)
             }
             HStack(spacing: NidusSpacing.sm) {
                 Spacer(minLength: 0)
-                Button("Done", action: done)
+                Button("Not now", action: done)
                     .buttonStyle(SolanumButtonStyle())
                     .fixedSize()
-                    .accessibilityLabel("Done, nothing saved")
+                    .accessibilityLabel("Not now, nothing saved")
                 Button("Save", action: save)
                     .buttonStyle(SolanumPrimaryButtonStyle())
                     .disabled(!draft.hasContent)
@@ -253,8 +272,28 @@ struct EndOfDayCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func submit() { if draft.hasContent { save() } }
+enum EndOfDayFieldID: Hashable {
+    case step, highlight
+}
+
+/// What Return does in each field. In the first step it moves on to the
+/// highlight while that is empty (0.8.1: it saved and closed the card
+/// before a highlight could be typed); in the highlight it saves.
+@MainActor
+enum EndOfDayReturn {
+    static func inStep(draft: EndOfDayDraft, moveToHighlight: () -> Void, save: () -> Void) {
+        if draft.highlight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            moveToHighlight()
+        } else if draft.hasContent {
+            save()
+        }
+    }
+
+    static func inHighlight(draft: EndOfDayDraft, save: () -> Void) {
+        if draft.hasContent { save() }
+    }
 }
 
 /// A one-line field with its name over it, in the card's own style.
@@ -263,9 +302,11 @@ private struct EndOfDayField: View {
     let prompt: String
     @Binding var text: String
     let help: String
+    let id: EndOfDayFieldID
+    var focus: FocusState<EndOfDayFieldID?>.Binding
     let submit: () -> Void
     let escape: () -> Void
-    @FocusState private var focused: Bool
+    private var focused: Bool { focus.wrappedValue == id }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -281,7 +322,7 @@ private struct EndOfDayField: View {
                 .background(Solanum.raised, in: .rect(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(
                     focused ? Solanum.clayText : Solanum.strong, lineWidth: focused ? 2 : 1))
-                .focused($focused)
+                .focused(focus, equals: id)
                 .onSubmit(submit)
                 .onKeyPress(.escape) {
                     escape()

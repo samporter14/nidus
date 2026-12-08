@@ -242,7 +242,7 @@ right-click menu, or from its page.
 
 ### End of day
 
-With Track all day on, one card a day (5:30 PM on weekdays, both changeable in Activity's settings, or off) adds up your day: total time, Work against its target, your longest unbroken Work stretch, time away by label and focus sessions. It asks, optionally, for tomorrow's first step, which waits at the top of the popover as a note, and a one-line highlight, which sits at the top of that day in Activity. It waits for a running session to end, shows at most once a day, and Done keeps nothing. [docs/activity.md](docs/activity.md) has the rules.
+With Track all day on, one card a day (5:30 PM on weekdays, both changeable in Activity's settings, or off) adds up your day: total time, Work against its target, your longest unbroken Work stretch, time away by label and focus sessions. It asks, optionally, for tomorrow's first step, which waits at the top of the popover as a note, and a one-line highlight, which sits at the top of that day in Activity. It waits for a running session to end and for someone at the Mac, comes back once later if nobody answered it, and Not now keeps nothing. [docs/activity.md](docs/activity.md) has the rules.
 
 ## What projects and notes keep
 

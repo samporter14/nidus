@@ -521,6 +521,9 @@ final class ActivityRecorder {
     }
 
     private var idleSeconds: TimeInterval { max(0, host.secondsSinceInput()) }
+    /// How long since any input, for a card that should only come up to
+    /// someone at the Mac. One call, nothing polled.
+    var secondsSinceInput: TimeInterval { idleSeconds }
 
     private func isRecordable(_ app: ActivityFrontApp) -> Bool {
         app.isRegular && !Self.notWork.contains(app.id) && !settings.excluded.contains(app.id)

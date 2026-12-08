@@ -51,9 +51,49 @@ private func stretch(_ app: String, from start: Date, seconds: TimeInterval) -> 
 struct EndOfDayDueTests {
     private let settings = EndOfDaySettings()   // on, 5:30 PM, weekdays only
     private func due(_ now: Date, settings: EndOfDaySettings? = nil, ledger: EndOfDayLedger = EndOfDayLedger(),
-                     recorded: TimeInterval = 3600, running: Bool = false) -> Bool {
+                     recorded: TimeInterval = 3600, running: Bool = false, idle: TimeInterval = 5) -> Bool {
         EndOfDay.isDue(now: now, settings: settings ?? self.settings, lastShownDay: ledger, recordedSeconds: recorded,
-                       sessionRunning: running, calendar: calendar)
+                       sessionRunning: running, secondsSinceInput: idle, calendar: calendar)
+    }
+
+    private func key(_ now: Date) -> String { ActivityDayLog.key(for: now, calendar: calendar) }
+
+    @Test func onlyToSomeoneAtTheMac() {
+        #expect(due(date(2, 17, 31), idle: 120))
+        #expect(!due(date(2, 17, 31), idle: 121), "saves go on after anyone leaves; nobody has touched the Mac")
+    }
+
+    @Test func appearingIsAnOfferAndAnAnswerEndsTheDay() {
+        var ledger = EndOfDayLedger()
+        ledger.offer(on: key(date(2, 17, 31)), at: date(2, 17, 31))
+        #expect(!ledger.wasShown(on: key(date(2, 17, 31))), "appearing does not record the day")
+        ledger.record(on: key(date(2, 17, 35)))
+        #expect(!due(date(2, 19), ledger: ledger), "saved or closed by hand: nothing more today")
+    }
+
+    @Test func anUnansweredOfferComesBackOnceHalfAnHourLater() {
+        var ledger = EndOfDayLedger()
+        ledger.offer(on: key(date(2, 17, 31)), at: date(2, 17, 31))
+        #expect(!due(date(2, 17, 50), ledger: ledger), "not within half an hour")
+        #expect(due(date(2, 18, 1), ledger: ledger))
+        ledger.offer(on: key(date(2, 18, 1)), at: date(2, 18, 1))
+        #expect(!due(date(2, 19, 30), ledger: ledger), "once more, not again")
+        #expect(due(date(3, 17, 31), ledger: ledger), "the next day starts over")
+    }
+
+    @Test func yesterdaysOfferDoesNotHoldTodayBack() {
+        var ledger = EndOfDayLedger()
+        ledger.offer(on: key(date(2, 23, 50)), at: date(2, 23, 50))
+        ledger.offer(on: key(date(2, 23, 55)), at: date(2, 23, 55))
+        #expect(ledger.offers(on: key(date(3, 17, 30))).count == 0)
+        #expect(due(date(3, 17, 30), ledger: ledger))
+    }
+
+    @Test func aLedgerFrom080StillReads() throws {
+        let old = Data(#"{"day":"2026-12-02"}"#.utf8)
+        let ledger = try JSONDecoder().decode(EndOfDayLedger.self, from: old)
+        #expect(ledger.wasShown(on: "2026-12-02"))
+        #expect(ledger.offers(on: "2026-12-03").count == 0)
     }
 
     @Test func dueAtAndAfterTheTimeNotBefore() {
@@ -105,9 +145,11 @@ struct EndOfDayDueTests {
         var ledger = EndOfDayLedger()
         #expect(!ledger.wasShown(on: ""))
         ledger.record(on: "2026-12-02")
+        ledger.offer(on: "2026-12-03", at: Date(timeIntervalSince1970: 1_800_000_000))
         let back = try JSONDecoder().decode(EndOfDayLedger.self, from: JSONEncoder().encode(ledger))
         #expect(back.wasShown(on: "2026-12-02"))
         #expect(!back.wasShown(on: "2026-12-03"))
+        #expect(back.offers(on: "2026-12-03").count == 1)
     }
 }
 
@@ -316,5 +358,32 @@ struct EndOfDayDraftTests {
         draft.step = String(repeating: "a", count: ResumeNote.textLimit + 20)
         #expect(draft.step.count == ResumeNote.textLimit)
         #expect(edits == 3)
+    }
+}
+
+@MainActor
+@Suite("End of day: Return in each field")
+struct EndOfDayReturnTests {
+    @Test func returnInTheFirstStepMovesToAnEmptyHighlight() {
+        let draft = EndOfDayDraft(day: "2026-12-02", step: "Rerun plate 4")
+        var moved = false, saved = false
+        EndOfDayReturn.inStep(draft: draft, moveToHighlight: { moved = true }, save: { saved = true })
+        #expect(moved && !saved)
+    }
+
+    @Test func withAHighlightTypedReturnInTheFirstStepSaves() {
+        let draft = EndOfDayDraft(day: "2026-12-02", step: "Rerun plate 4", highlight: "Clean curve")
+        var moved = false, saved = false
+        EndOfDayReturn.inStep(draft: draft, moveToHighlight: { moved = true }, save: { saved = true })
+        #expect(!moved && saved)
+    }
+
+    @Test func returnInTheHighlightSavesWhenThereIsSomethingToSave() {
+        var saved = false
+        EndOfDayReturn.inHighlight(draft: EndOfDayDraft(day: "2026-12-02", highlight: "Clean curve"), save: { saved = true })
+        #expect(saved)
+        saved = false
+        EndOfDayReturn.inHighlight(draft: EndOfDayDraft(day: "2026-12-02"), save: { saved = true })
+        #expect(!saved)
     }
 }

@@ -656,6 +656,9 @@ final class NidusModel: NSObject, ObservableObject {
             host?.hud.dismiss(id: Self.breakHUDID)
             // Last week's recap can wait; this session is now.
             host?.hud.dismiss(id: Self.recapHUDID)
+            // So can the end of the day: it goes unanswered, and comes back
+            // once, later (EndOfDay.isDue).
+            host?.hud.dismiss(id: Self.endOfDayHUDID)
             menuBar?.closePopover()
             menuBar?.sessionDidStart()
         case .ended(let reason, let final):
