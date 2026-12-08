@@ -209,3 +209,14 @@ import Testing
         #expect(csv.contains("\"two\r\nlines\""))
     }
 }
+
+/// 0.8.1 review R3: the page's day record changes with the rest of a reload.
+struct DayLogAfterReloadTests {
+    @Test func aLoadedDayReplacesTheShownOneAndAReuseKeepsIt() {
+        let old = ActivityDayLog(day: "2026-12-06")
+        let new = ActivityDayLog(day: "2026-12-07")
+        #expect(ActivitySummary.dayLogAfterReload(shown: old, loaded: .some(new))?.day == "2026-12-07")
+        #expect(ActivitySummary.dayLogAfterReload(shown: old, loaded: .some(nil)) == nil, "a range with no day record")
+        #expect(ActivitySummary.dayLogAfterReload(shown: old, loaded: nil)?.day == "2026-12-06", "the old files were reused")
+    }
+}

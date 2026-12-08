@@ -1012,6 +1012,10 @@ struct FocusActivityPage: View {
         let inRange: [SessionEntry]
         var reused: ActivityScope?
         var built: (logs: [ActivityDayLog], live: DateInterval?)?
+        // The new day's own record, shown only with the rest of the new state:
+        // never over the old day's ribbon while the summary is worked out,
+        // nor at all when this reload is cancelled. nil: keep the one shown.
+        var dayLog: ActivityDayLog??
         if !narrowed, let loaded = displayedLoadKey, loaded.scope == key.scope {
             // Only the groups changed (an edit, "Count as", a filter): the
             // same files would give the same scope. A narrowed view isn't
@@ -1038,7 +1042,7 @@ struct FocusActivityPage: View {
                 }
             }
             let live = liveFocus.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) }
-            displayedDayLog = key.includeTimeline ? logs.first { $0.day == days.first } : nil
+            dayLog = .some(key.includeTimeline ? logs.first { $0.day == days.first } : nil)
             built = (logs, ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: key.projectID) ? live : nil)
         }
         let categorizer = key.categorizer
@@ -1053,6 +1057,7 @@ struct FocusActivityPage: View {
                             key: key, filter: filter, calendar: calendar)
         }.value
         guard !Task.isCancelled else { return }
+        displayedDayLog = ActivitySummary.dayLogAfterReload(shown: displayedDayLog, loaded: dayLog)
         displayedSessions = inRange
         displayedInsights = summary.insights
         displayedScope = summary.scope
@@ -1089,6 +1094,15 @@ struct FocusActivityPage: View {
 
 /// What `reload` works out for the page, built off the main actor.
 struct ActivitySummary: Sendable {
+    /// The day record the page shows once a reload lands: the newly loaded
+    /// one (which may be none), or the one already shown when the reload
+    /// reused the old files. `reload` calls it only after its cancellation
+    /// check, together with the scope and the load key the ribbon is kept by.
+    static func dayLogAfterReload(shown: ActivityDayLog?, loaded: ActivityDayLog??) -> ActivityDayLog? {
+        guard let loaded else { return shown }
+        return loaded
+    }
+
     let scope: ActivityScope
     let categories: [ActivityCategoryTotal]
     let uncategorized: [ActivityUncategorizedItem]
