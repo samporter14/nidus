@@ -60,6 +60,15 @@ extension NidusModel {
     /// preset words).
     nonisolated static let activityOverridesPageID = categoryPagePrefix + "activity-categories"
 
+    /// Work's page or a category's, by its Activity group id.
+    func openActivityGroupPage(_ id: String) {
+        if id == ActivityCategorizer.workID {
+            host?.workspace.openSettingsPage(Self.workPageID, title: workGroup.name)
+        } else if let category = categories.first(where: { $0.id == id }) {
+            openCategoryPage(category)
+        }
+    }
+
     func openCategoryPage(_ category: FocusCategory) {
         host?.workspace.openSettingsPage(Self.categoryPagePrefix + category.id, title: category.name)
     }

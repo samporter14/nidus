@@ -254,6 +254,13 @@ extension RenderSurfaces {
         await renderAllowances(model: model, in: directory)
         // The calendar band, time away on the ribbon and its list (0.8): fictional values only.
         await renderCalendarActivity(model: model, in: directory)
+        // Why it counts where it does (0.8.1): the Count as menu's lines,
+        // drawn as a menu draws them (a real menu can't be drawn offscreen).
+        await shoot(CountAsMenuPicture(model: model, items: [
+            ActivityCountTarget(appID: "com.apple.Safari", appName: "Safari", site: "nature.com", url: "https://nature.com/articles/x")!,
+            ActivityCountTarget(appID: "com.microsoft.Word", appName: "Microsoft Word", site: nil, url: nil)!,
+            ActivityCountTarget(appID: "com.tinyspeck.slackmacgap", appName: "Slack", site: nil, url: nil)!,
+        ]), width: 760, height: 330, name: "countas-why", in: directory)
         // A fragmented day (0.8.1), by app and by category: last, as it replaces today.
         print("FRAGMENTED stretches: \(model.seedFragmentedDay())")
         model.activityRibbonByCategory = false
@@ -371,5 +378,44 @@ extension RenderSurfaces {
         model.runHarnessScenario("idle")
         model.seedFragmentedDay()
         await shoot(popover(), width: 440, name: "idle-fragmented", in: directory)
+    }
+}
+
+/// For the renders only: the top of the Count as menu for a few rows, side
+/// by side, in the menu's own order and words.
+struct CountAsMenuPicture: View {
+    @ObservedObject var model: NidusModel
+    let items: [ActivityCountTarget]
+
+    var body: some View {
+        let categorizer = model.activityCategorizer
+        HStack(alignment: .top, spacing: 16) {
+            ForEach(items.indices, id: \.self) { index in
+                let target = items[index]
+                let why = categorizer.explain(appID: target.appID ?? "", site: target.site, url: target.url, title: target.project)
+                let current = model.activityAssignment(appID: target.appID, site: target.site, url: target.url)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: "Count \(target.label) as").font(.system(size: 13, weight: .semibold))
+                    Text(verbatim: categorizer.reason(why, subject: target.label))
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if why.isCategoryRule, let group = why.group {
+                        Text(verbatim: "Edit \(categorizer.label(of: group).name)\u{2026}").font(.system(size: 13))
+                    }
+                    Divider()
+                    ForEach([(model.workGroup.name, ActivityGroup.work)] + model.categories.map { ($0.name, ActivityGroup.category($0.id)) },
+                            id: \.0) { name, group in
+                        Label(name, systemImage: current == group ? "checkmark" : "")
+                            .font(.system(size: 13))
+                    }
+                }
+                .padding(10)
+                .frame(width: 228, alignment: .topLeading)
+                .background(Color(nsColor: .windowBackgroundColor), in: .rect(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

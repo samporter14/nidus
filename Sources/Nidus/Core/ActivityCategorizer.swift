@@ -128,32 +128,96 @@ struct ActivityCategorizer: Sendable {
     /// category is gone is skipped, as if it were not there. An override to
     /// Uncategorized is a hit: it beats a list that holds the item.
     func category(appID: String, site: String?, url: String? = nil, title: String? = nil) -> String? {
+        explain(appID: appID, site: site, url: url, title: title).group
+    }
+
+    /// Which step of `category(appID:site:url:title:)` decided, and on what.
+    struct Explanation: Equatable, Sendable {
+        enum Step: Equatable, Sendable {
+            /// Labelled time away: its label's Count as.
+            case awayLabel
+            /// "Count as" on the page's exact host.
+            case hostOverride
+            /// "Count as" on the page's registrable domain.
+            case domainOverride
+            /// "Count as" on browser pages with no website (local pages, Claude Science).
+            case browserPageOverride
+            /// The group's websites list a rule the page matches.
+            case websiteRule
+            /// "Count as" on the coding project.
+            case projectOverride
+            /// "Count as" on the app.
+            case appOverride
+            /// The group lists the app.
+            case appList
+            /// Nothing claimed it.
+            case nothing
+        }
+        /// The group's id, nil for Uncategorized.
+        var group: String?
+        var step: Step
+        /// What matched: the host, domain, page bucket, project or app id.
+        var matched: String?
+
+        /// The step lives on a category's own page (its apps or websites),
+        /// not in Count as.
+        var isCategoryRule: Bool { step == .websiteRule || step == .appList }
+    }
+
+    /// One muted line for the Count as menu: where it counts now and why.
+    /// `subject` is what the menu moves ("nature.com", "Microsoft Word").
+    func reason(_ explanation: Explanation, subject: String) -> String {
+        let group = label(of: explanation.group).name
+        switch explanation.step {
+        case .nothing: return "Uncategorized: nothing lists \(subject)"
+        case .awayLabel: return "Counted as \(group) by its label"
+        case .websiteRule:
+            return "Counted as \(group): \(explanation.matched ?? subject) is in \(group)\u{2019}s websites"
+        case .appList: return "Counted as \(group): \(subject) is in \(group)\u{2019}s apps"
+        case .hostOverride, .appOverride, .projectOverride:
+            return "Counted as \(group): chosen here for \(subject)"
+        case .domainOverride:
+            return "Counted as \(group): chosen for all of \(explanation.matched ?? subject)"
+        case .browserPageOverride:
+            return "Counted as \(group): chosen for browser pages without a website"
+        }
+    }
+
+    /// The group a stretch counts under and why. See `category(appID:site:url:title:)`
+    /// for the order; this is it, with the step that decided.
+    func explain(appID: String, site: String?, url: String? = nil, title: String? = nil) -> Explanation {
         // Labelled time away counts where its label says, and nowhere else.
         if let labelID = ActivityAway.labelID(fromAppID: appID) {
-            guard let target = awayCounts[labelID] else { return nil }
-            return target == Self.workID || groups.contains(where: { $0.id == target }) ? target : nil
+            guard let target = awayCounts[labelID],
+                  target == Self.workID || groups.contains(where: { $0.id == target }) else {
+                return Explanation(group: nil, step: .nothing, matched: nil)
+            }
+            return Explanation(group: target, step: .awayLabel, matched: labelID)
         }
         let address = Self.address(site: site, url: url)
         if let address, let host = ActivityDomain.site(from: address) {
-            if let hit = resolve(overrides.sites[host]) { return hit }
+            if let hit = resolve(overrides.sites[host]) { return Explanation(group: hit, step: .hostOverride, matched: host) }
             if !overrides.domains.isEmpty, let domain = ActivityDomain.registrable(of: host),
                let hit = resolve(overrides.domains[domain]) {
-                return hit
+                return Explanation(group: hit, step: .domainOverride, matched: domain)
             }
         }
         if !overrides.pages.isEmpty, let page = ActivityOverrides.browserPage(appID: appID, site: site, url: url),
            let hit = resolve(overrides.pages[page.rawValue]) {
-            return hit
+            return Explanation(group: hit, step: .browserPageOverride, matched: page.rawValue)
         }
         if let address, let match = groups.first(where: { $0.rule?.blocks(address) == true }) {
-            return match.id
+            return Explanation(group: match.id, step: .websiteRule, matched: ActivityDomain.site(from: address) ?? address)
         }
         if !overrides.projects.isEmpty, let project = ActivityOverrides.project(appID: appID, title: title),
            let hit = resolve(overrides.projects[project]) {
-            return hit
+            return Explanation(group: hit, step: .projectOverride, matched: project)
         }
-        if let hit = resolve(overrides.apps[appID]) { return hit }
-        return groups.first { $0.apps.contains(appID) }?.id
+        if let hit = resolve(overrides.apps[appID]) { return Explanation(group: hit, step: .appOverride, matched: appID) }
+        if let group = groups.first(where: { $0.apps.contains(appID) }) {
+            return Explanation(group: group.id, step: .appList, matched: appID)
+        }
+        return Explanation(group: nil, step: .nothing, matched: nil)
     }
 
     /// Whether time away under this label counts in a group that exists.
