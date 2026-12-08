@@ -441,3 +441,44 @@ struct FocusFilterEngineChainTests {
         #expect(!marker.onBreak)
     }
 }
+
+/// The filter's request for what Nidus has ticked, resolved the way the app
+/// resolves every start (Settings and the popover's choices).
+@MainActor
+struct FocusFilterResolutionTests {
+    private let category = FocusCategory(id: "social", name: "Social", symbol: "person.2", apps: [], websites: ["x.com"])
+
+    private func defaults(ticked: [String], strict: Bool) -> StartDefaults {
+        StartDefaults(mode: .block, selectedCategoryIDs: ticked, categories: [category], strict: strict,
+                      defaultBreakLength: 5 * 60)
+    }
+
+    private func filterRequest(strict: Bool) throws -> SessionRequest {
+        let (store, name) = (UserDefaults(suiteName: "local.sam.nidus.tests.ff.\(UUID().uuidString)")!, "")
+        _ = name
+        let target = FakeFilterTarget()
+        target.startsStrict = strict
+        try FocusFilter.activate(setupID: nil, on: target, marker: FocusFilterMarker(defaults: store))
+        return try #require(target.inner.started.first)
+    }
+
+    @Test func itResolvesToAnOpenEndedPlanOfTheTicksWithNoBreak() throws {
+        let request = try filterRequest(strict: false)
+        let plan = try #require(request.resolved(with: defaults(ticked: ["social"], strict: false), length: { (25, false) })?.plan)
+        #expect(plan.duration == nil, "open-ended")
+        #expect(plan.breakLength == 0)
+        #expect(plan.websites.contains("x.com"))
+    }
+
+    @Test func strictResolvesToThePopoversLength() throws {
+        let request = try filterRequest(strict: true)
+        let plan = try #require(request.resolved(with: defaults(ticked: ["social"], strict: true), length: { (25, false) })?.plan)
+        #expect(plan.strict)
+        #expect(plan.duration == 1500, "got \(String(describing: plan.duration))")
+    }
+
+    @Test func nothingTickedResolvesToNothing() throws {
+        let request = try filterRequest(strict: false)
+        #expect(request.resolved(with: defaults(ticked: [], strict: false), length: { (25, false) }) == nil)
+    }
+}

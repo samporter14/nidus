@@ -144,7 +144,7 @@ Nidus. The filter has two choices:
 
 - **Setup.** Turning that Focus on starts the setup, whole (see above).
 - **Use what Nidus has ticked.** Turning that Focus on starts what the
-  popover has ticked, with its mode and project, open-ended: it runs until
+  popover has ticked, in its mode, open-ended: it runs until
   the Focus turns off, with no break. If Strict mode is on in Settings it
   takes the popover's length instead, since the filter never ends a strict
   session. With nothing ticked it starts nothing.

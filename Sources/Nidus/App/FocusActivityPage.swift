@@ -613,7 +613,9 @@ struct FocusActivityPage: View {
         NidusSettingsSection {
             VStack(alignment: .leading, spacing: 3) {
                 settingsSectionHeader("Week at a glance")
-                Text("Seven days by category, against the seven before.")
+                Text(displayedWeek?.comparesFinishedDays == true
+                     ? "Seven days by category."
+                     : "Seven days by category, against the seven before.")
                     .font(.solanum(.caption))
                     .foregroundStyle(Solanum.inkMuted)
                 if chartsIgnoreFilters { unfilteredNote }
