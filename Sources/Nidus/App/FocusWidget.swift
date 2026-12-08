@@ -249,11 +249,13 @@ struct FocusWidget: View {
             .font(.solanum(.label, weight: .regular))
             .foregroundStyle(Solanum.inkMuted)
         }
+        // Plain, so the label is drawn as written: muted, with its chevron.
         .menuStyle(.button)
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .padding(.horizontal, 2)
+        .contentShape(Rectangle())
         .help("Choose what this session blocks")
         .accessibilityLabel(allow ? "Allowed categories" : "Blocked categories")
         .accessibilityValue(summary)
