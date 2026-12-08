@@ -328,3 +328,45 @@ struct PersistenceTests {
         #expect(reloaded.lastPlan == plan(25))
     }
 }
+
+/// 0.8.1: an open-ended session restored after a quit carries on from the
+/// focus that was seen; the hours Nidus was not running are not focus.
+@MainActor
+struct OpenEndedRelaunchTests {
+    @Test func anOpenEndedSessionCarriesOnFromWhatWasSeen() {
+        let h = Harness()
+        h.engine.start(plan(nil))
+        h.clock.advance(2 * 60 * minute)
+        h.engine.checkpoint()
+        // Quit in the evening, back in the morning.
+        h.clock.advance(10 * 60 * minute)
+        let (engine, events) = h.relaunch()
+        #expect(engine.isRunning)
+        #expect(engine.elapsed == 7200)
+        #expect(events.all.isEmpty, "resuming is not an event")
+        h.clock.advance(30 * minute)
+        #expect(engine.elapsed == 9000)
+    }
+
+    @Test func aTimedSessionStillKeepsItsDeadline() {
+        let h = Harness()
+        h.engine.start(plan(25))
+        h.clock.advance(5 * minute)
+        h.engine.checkpoint()
+        h.clock.advance(5 * minute)
+        let (engine, _) = h.relaunch()
+        #expect(engine.remaining == 15 * minute, "a timed session ends when it said it would")
+    }
+
+    @Test func anOpenEndedSessionPastItsCapStillEndsCountingWhatWasSeen() {
+        let h = Harness()
+        h.engine.start(plan(nil))
+        h.clock.advance(60 * minute)
+        h.engine.checkpoint()
+        h.clock.advance(30 * 60 * minute)
+        let (engine, events) = h.relaunch()
+        #expect(engine.session == nil)
+        guard case .ended(.expiredWhileAway, let final) = events.all.last else { Issue.record("no end"); return }
+        #expect(final.focusedTime == 3600)
+    }
+}

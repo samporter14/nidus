@@ -548,6 +548,14 @@ final class SessionEngine {
         switch session.phase {
         case .running(let deadline) where deadline <= clockNow():
             finish(.expiredWhileAway)
+        case .running where session.plan.duration == nil:
+            // An open-ended session has no length to keep to: the time Nidus
+            // was not running (a quit at night, a login in the morning) was
+            // not focus. It carries on from what was seen.
+            let left = max(0, session.budget - session.seenElapsed)
+            session.phase = .running(deadline: now().addingTimeInterval(left))
+            self.session = session
+            save()
         case .paused(let remaining, bySleep: true):
             // The wake that would have resumed it was missed.
             session.phase = .running(deadline: now().addingTimeInterval(remaining))

@@ -233,8 +233,9 @@ right-click menu, or from its page.
   block. A strict block can't be paused, snoozed, shortened or skipped; it
   ends early only behind its phrase in the popover, which ends the run too.
 - **Away.** Sleep and the lock screen pause a block as they pause any
-  session. A break that ran out more than a minute ago (the Mac slept, or
-  Nidus wasn't running) ends the run rather than starting a block for someone
+  session, and a session that would start behind the lock screen waits for
+  the unlock. A break that ran out more than a minute ago (the Mac slept or
+  stayed locked, or Nidus wasn't running) ends the run rather than starting a block for someone
   who may not be there. A block whose time passed while Nidus wasn't running
   is recorded as ended while away and ends the run: missed blocks are not
   replayed. Quit Nidus mid-block or mid-break and the run is where you left it
