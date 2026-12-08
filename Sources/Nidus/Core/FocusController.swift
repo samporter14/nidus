@@ -992,20 +992,28 @@ final class FocusController: ObservableObject {
     private func appWasBlocked(_ app: NSRunningApplication) {
         guard let bundleID = app.bundleIdentifier else { return }
         let name = app.localizedName ?? bundleID
-        let quit = appBlocker.action(for: app) == .terminate
-        // The block that follows saves the quit with it: one write, not two.
-        if quit { engine.recordQuit(bundleID, name: name, save: false) }
-        if !report(.app(bundleID: bundleID, name: name, quit: quit)), quit { engine.persist() }
+        appWasBlocked(bundleID: bundleID, name: name, quit: appBlocker.action(for: app) == .terminate)
+    }
+
+    /// One launch of a blocked app is seen at launch and again at
+    /// activation: the quit is counted only with a block `report` accepts,
+    /// so one quit counts once (0.8.1; it counted twice), and saved with it.
+    func appWasBlocked(bundleID: String, name: String, quit: Bool) {
+        report(.app(bundleID: bundleID, name: name, quit: quit)) {
+            if quit { self.engine.recordQuit(bundleID, name: name, save: false) }
+        }
     }
 
     /// One block, counted and shown once: a relaunch loop within a few
-    /// seconds is a single block, not ten.
+    /// seconds is a single block, not ten. `alongside` runs only when it is
+    /// counted, before the save, so what it records goes in the same write.
     /// Whether it was counted (and so saved).
     @discardableResult
-    private func report(_ item: BlockedItem) -> Bool {
+    private func report(_ item: BlockedItem, alongside: () -> Void = {}) -> Bool {
         let key = item.snoozeKey
         if let last = lastReported[key], Date().timeIntervalSince(last) < 5 { return false }
         lastReported[key] = Date()
+        alongside()
         engine.recordBlock(key, name: item.displayName)
         onBlocked(item)
         return true

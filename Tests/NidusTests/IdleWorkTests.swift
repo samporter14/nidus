@@ -75,3 +75,21 @@ struct IdleWorkTests {
         #expect(sweeps.withLock { $0 } == locked + 1, "the unlock sweeps")
     }
 }
+
+@MainActor
+struct QuitCountTests {
+    @Test func oneLaunchSeenTwiceIsOneQuit() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("nidus-quit-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let controller = FocusController(directory: dir)
+        controller.sweepWork = { _, _, _, _ in ([], [:]) }
+        controller.start()
+        defer { controller.stop() }
+        controller.start(SessionPlan(goal: "", duration: 25 * 60, mode: .block, apps: ["com.example.game"], websites: []))
+        // didLaunch, then didActivate, for the same launch.
+        controller.appWasBlocked(bundleID: "com.example.game", name: "Game", quit: true)
+        controller.appWasBlocked(bundleID: "com.example.game", name: "Game", quit: true)
+        #expect(controller.engine.session?.quitCounts["com.example.game"] == 1)
+        #expect(controller.engine.session?.blocks["com.example.game"] == 1)
+    }
+}
