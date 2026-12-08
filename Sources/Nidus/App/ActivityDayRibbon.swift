@@ -220,9 +220,14 @@ struct ActivityDayRibbon: View {
                 let shape = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Solanum.frameRadius, style: .continuous)
                 context.fill(shape, with: .color(Solanum.track(contrast)))
                 context.clip(to: shape)
-                for block in ribbon.blocks {
-                    let rect = frame(of: block, in: size)
-                    context.fill(Path(rect), with: .color(ActivityInk.series(ribbon.tint(ofSeries: block.series))))
+                // One series a pixel column (ActivityRibbonColumns).
+                let spans = ribbon.blocks.map { block in
+                    (from: size.width * ribbon.position(of: block.start), to: size.width * ribbon.position(of: block.end),
+                     series: block.series)
+                }
+                for run in ActivityRibbonColumns.runs(spans, width: size.width) {
+                    let rect = CGRect(x: CGFloat(run.x), y: 0, width: CGFloat(run.width), height: size.height)
+                    context.fill(Path(rect), with: .color(ActivityInk.series(ribbon.tint(ofSeries: run.series))))
                 }
                 for block in ribbon.blocks {
                     for strip in block.absorbed {

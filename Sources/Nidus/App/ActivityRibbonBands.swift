@@ -136,3 +136,48 @@ enum ActivityRibbonBands {
         return result
     }
 }
+
+/// How the ribbon's track is painted: one series per pixel column, the one
+/// with the most seconds in it. A day of thousands of short stretches drew
+/// each at least a pixel wide, so the last glance painted won the pixel and
+/// the ribbon read as a barcode. A column that only one thing touches is
+/// still that thing's, so a lone moment still shows. Drawing only: the
+/// blocks, their hover and their time are unchanged.
+enum ActivityRibbonColumns {
+    struct Run: Equatable {
+        /// In points from the leading edge, whole columns.
+        var x: Int
+        var width: Int
+        var series: Int
+    }
+
+    /// `spans` are each block's leading and trailing edges in points and its
+    /// series, in any order. Returns runs of adjacent columns of one series.
+    static func runs(_ spans: [(from: Double, to: Double, series: Int)], width: Double) -> [Run] {
+        let columns = Int(width.rounded(.up))
+        guard columns > 0 else { return [] }
+        var shares = [[Int: Double]](repeating: [:], count: columns)
+        for span in spans {
+            let from = max(0, min(span.from, width)), to = max(from, min(span.to, width))
+            let first = min(columns - 1, Int(from.rounded(.down)))
+            let last = min(columns - 1, max(first, Int(to.rounded(.up)) - 1))
+            for column in first...last {
+                // A span narrower than a column still counts a little, so it
+                // can hold a column nothing else touches.
+                let covered = max(min(to, Double(column + 1)) - max(from, Double(column)), 1e-6)
+                shares[column][span.series, default: 0] += covered
+            }
+        }
+        var result: [Run] = []
+        for (column, share) in shares.enumerated() {
+            // Most time wins; a tie goes to the lower series, the bigger one.
+            guard let winner = share.max(by: { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value })?.key else { continue }
+            if let last = result.last, last.series == winner, last.x + last.width == column {
+                result[result.count - 1].width += 1
+            } else {
+                result.append(Run(x: column, width: 1, series: winner))
+            }
+        }
+        return result
+    }
+}
