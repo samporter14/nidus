@@ -593,13 +593,13 @@ struct FocusActivityPage: View {
                     .foregroundStyle(Solanum.inkMuted)
                 if chartsIgnoreFilters { unfilteredNote }
             }
+            .activitySectionAnchor(.trends, tracker: tracker)
         } content: {
             reserved(displayedTrends != nil, minHeight: 205) {
                 if let displayedTrends { ActivityTrendChart(trends: displayedTrends, calendar: calendar) }
             }
             .padding(.vertical, 8)
         }
-        .activitySectionAnchor(.trends, tracker: tracker)
     }
 
     private func open(day: Date) {
