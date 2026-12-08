@@ -141,14 +141,14 @@ extension NidusModel {
             switch pick {
             case 0..<30:
                 app = word; title = ["Specific Aims", "Manuscript · Results", "Manuscript · Discussion"][roll(3)]
-                seconds = Double(20 + roll(160))
+                seconds = Double(15 + roll(90))
             case 30..<55:
                 app = roll(2) == 0 ? safari : chrome; site = sites[roll(sites.count)]
                 title = "A fictional page \(roll(40))"; seconds = Double(3 + roll(40))
             case 55..<70: app = slack; seconds = Double(2 + roll(18))
             case 70..<80: app = messages; seconds = Double(2 + roll(12))
             case 80..<90: app = mail; seconds = Double(4 + roll(30))
-            default: app = science; title = "Interpreting the pilot results"; seconds = Double(30 + roll(200))
+            default: app = science; title = "Interpreting the pilot results"; seconds = Double(20 + roll(100))
             }
             let start = date.addingTimeInterval(clock * squeeze)
             let stop = min(date.addingTimeInterval(min(clock + seconds, end) * squeeze), Date())
