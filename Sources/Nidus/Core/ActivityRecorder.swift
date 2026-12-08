@@ -113,7 +113,8 @@ final class ActivityRecorder {
     private var lastSeenUptime: TimeInterval?
     /// Slept since `lastSeen`: uptime stood still, so it can't be compared.
     private var sleptSinceSeen = false
-    private let calendar: Calendar
+    /// Its time zone follows the Mac's (timeZoneDidChange).
+    private var calendar: Calendar
     let store: ActivityDayStore
     /// A save landed; a page showing the day can refresh.
     var onSave: () -> Void = {}
@@ -411,6 +412,32 @@ final class ActivityRecorder {
     /// The notice may come after a wake-up has already read the new clock;
     /// that wake-up dealt with the change (see `clockJumped`), so it is not
     /// dealt with twice.
+    /// The Mac's time zone changed (a flight, a manual change). Days are
+    /// cut at the new zone's midnight from now on: the open stretch ends
+    /// here and is saved, the calendar takes the new zone, and if that makes
+    /// it another day the new day's file is opened. Not a midnight roll,
+    /// which assumes time moved forward over midnight. F-TZ1.
+    func timeZoneDidChange(to zone: TimeZone = .current) {
+        guard zone != calendar.timeZone else { return }
+        guard isStarted, settings.enabled else { calendar.timeZone = zone; return }
+        let t = clock()
+        closeOpen(at: min(creditedEnd(at: t), t), at: t)
+        let written = writesEnqueued
+        if hasUnsaved || hasSavedSnapshot { save(at: t) }
+        calendar.timeZone = zone
+        if ActivityDayLog.key(for: t, calendar: calendar) != log.day {
+            retainRolledDay(wroteIt: writesEnqueued != written, at: t)
+            if let end = log.stretches.map(\.end).max() { recentDays[log.day] = (dayContinuityFloor, end) }
+            loadToday()
+        }
+        gap()
+        awayStart = nil
+        idleFloor = t
+        lastSavedAt = t
+        markSeen(t)
+        reconcile()
+    }
+
     func clockDidChange() {
         if uptime != nil, !clockJumped() { return }
         clockChanged()

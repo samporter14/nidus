@@ -296,6 +296,13 @@ final class FocusController: ObservableObject {
                     self?.activityRecorder.clockDidChange()
                 }
             },
+            // A flight or a manual change: days are cut at the new midnight.
+            NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    NSTimeZone.resetSystemTimeZone()
+                    self?.activityRecorder.timeZoneDidChange(to: TimeZone.current)
+                }
+            },
         ]
         applyEnforcement()
         updateClock()
