@@ -1088,6 +1088,14 @@ final class SessionEngine {
         // at the relaunch, which can be days later.
         if reason == .expiredWhileAway, case .running(let deadline) = ended.phase, let endedAt = ended.endedAt {
             ended.endedAt = min(deadline, endedAt)
+            // An open-ended session has no real end: its deadline is only the
+            // 24-hour cap. It ended when Nidus last saw it, the last
+            // checkpoint: the running deadline is that moment plus what was
+            // left then (budget minus the seen elapsed), pauses included.
+            if ended.plan.duration == nil {
+                let lastSeen = deadline.addingTimeInterval(-(ended.budget - ended.seenElapsed))
+                ended.endedAt = max(ended.startedAt, min(lastSeen, endedAt))
+            }
         }
         ended.focusedTime = reason == .expiredWhileAway ? ended.seenElapsed : (elapsed ?? 0)
         // Ending early can be taken back, except in a strict session (its end

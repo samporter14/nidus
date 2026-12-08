@@ -368,5 +368,22 @@ struct OpenEndedRelaunchTests {
         #expect(engine.session == nil)
         guard case .ended(.expiredWhileAway, let final) = events.all.last else { Issue.record("no end"); return }
         #expect(final.focusedTime == 3600)
+        #expect(final.endedAt == final.startedAt.addingTimeInterval(3600), "ended when last seen, not at the 24-hour cap")
+    }
+
+    @Test func aPauseBeforeTheQuitMovesTheLastSeenMoment() {
+        let h = Harness()
+        h.engine.start(plan(nil))
+        h.clock.advance(30 * minute)
+        h.engine.pause()
+        h.clock.advance(60 * minute)
+        h.engine.resume()
+        h.clock.advance(30 * minute)
+        h.engine.checkpoint()
+        h.clock.advance(30 * 60 * minute)
+        let (_, events) = h.relaunch()
+        guard case .ended(.expiredWhileAway, let final) = events.all.last else { Issue.record("no end"); return }
+        #expect(final.focusedTime == 3600)
+        #expect(final.endedAt == final.startedAt.addingTimeInterval(7200), "the last checkpoint, two hours in")
     }
 }
