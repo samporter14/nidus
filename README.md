@@ -422,6 +422,22 @@ says so on this Mac with the local notification `local.sam.nidus.focus`.
 [Bench](https://github.com/samporter14/bench) uses it to hold "Finished"
 cards until the session ends. Nothing leaves your Mac.
 
+## New in 0.8.1
+
+Fixes and polish after a review of 0.8.0:
+
+- The widget extension is built with the entry point macOS expects (it
+  crashed at launch in 0.8.0), and cards are sized to their words.
+- The end-of-day card waits until you are at the Mac, asks at most twice and
+  says **Not now**; Return moves to the next field.
+- A history file Nidus can't read is never written over.
+- A browser that stops answering is named in the popover, and protection
+  warnings you dismissed stay dismissed until the gap is closed.
+- Settings search finds the daily target and allowance, time away, the end of
+  day card, Track all day and the calendar band.
+- Last week's recap comes back if a session start swept it away.
+- Threads and Max are blocked at their new addresses.
+
 ## Install
 
 You need a Mac with Apple silicon (M1 or later) on macOS 27.

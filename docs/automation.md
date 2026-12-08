@@ -18,13 +18,18 @@ that provider handles syncing outside Nidus.
 
 ## Workspace behavior of external starts
 
-Links, Shortcuts actions and the JSON command use the saved setup's session
-choices, but do not open its documents, folders or web pages, and do not run
-its start/end Shortcuts (including inherited Settings Shortcuts). This keeps
-a link from a web page from triggering those side effects. The setup is not
-edited. Its blocking, strictness, duration and project still apply; existing
-apps-to-open behavior is retained. Start the setup inside Nidus to use its
-full workspace.
+A link (`nidus://start?preset=...`) uses the saved setup's session choices
+but does not open its documents, folders or web pages, and does not run its
+start/end Shortcuts (including inherited Settings Shortcuts): a link can come
+from a web page, and this keeps one from triggering those side effects. Its
+blocking, strictness, duration and project still apply, and apps to open
+behave as usual. The setup is not edited. Start the setup inside Nidus to use
+its full workspace.
+
+A Shortcuts action, the JSON command and a Focus filter are your own, not a
+web page's, so they start the setup whole: its documents, folders and web
+pages open and its start/end Shortcuts run, as if it were started in Nidus.
+A start with no setup runs Settings' Shortcuts, as before.
 
 ## Shortcuts actions
 
