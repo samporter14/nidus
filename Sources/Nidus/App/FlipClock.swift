@@ -129,7 +129,7 @@ enum FlipClockArt {
     static let tileWidth: CGFloat = 11
     static let tileHeight: CGFloat = 16
     static let cornerRadius: CGFloat = 3
-    static let tileGap: CGFloat = 1.5
+    static let tileGap: CGFloat = 2
     static let colonWidth: CGFloat = 4
     static let seam: CGFloat = 1
     static let unitGap: CGFloat = 3
@@ -259,7 +259,8 @@ enum FlipClockArt {
         if face.showsUnit {
             x += unitGap
             let unit = text("min", unitFont, unitAlpha)
-            unit.draw(at: NSPoint(x: x, y: baseline(for: unitFont) + unitFont.descender))
+            // On the digits' baseline, as "25 min" would be set in text.
+            unit.draw(at: NSPoint(x: x, y: baseline(for: digitFont) + unitFont.descender))
         }
     }
 
@@ -344,7 +345,7 @@ enum FlipClockArt {
         let width = string.size().width
         // Digits are cap height: centre that, not the line box.
         let y = rect.minY + baseline(for: digitFont) + digitFont.descender
-        string.draw(at: NSPoint(x: rect.midX - width / 2, y: y))
+        string.draw(at: NSPoint(x: (rect.midX - width / 2).snapped(to: 0.5), y: y))
     }
 
     private static func drawColon(at x: CGFloat, in ctx: CGContext) {
