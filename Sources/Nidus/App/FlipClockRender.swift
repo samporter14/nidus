@@ -33,8 +33,8 @@ extension RenderSurfaces {
         // One flip, 25 to 24, every frame side by side, larger.
         let from = FlipClockFace(digits: "25", showsUnit: true), to = FlipClockFace(digits: "24", showsUnit: true)
         let changed = FlipClockArt.changedDigits(from: from, to: to)
-        let frames = (0...FlipClockArt.flipFrames).compactMap { frame -> CGImage? in
-            let p = CGFloat(frame) / CGFloat(FlipClockArt.flipFrames)
+        let frames = (0...FlipClockArt.frameCount).compactMap { frame -> CGImage? in
+            let p = CGFloat(frame) / CGFloat(FlipClockArt.frameCount)
             return stripImage(frame == 0 ? from : to,
                               flips: frame == 0 ? [] : changed.map { FlipClockFlip(index: $0.index, from: $0.from, progress: p) },
                               bar: .dark, scale: 4)
@@ -48,8 +48,8 @@ extension RenderSurfaces {
         let runs = 50
         let flip = clock.measure {
             for _ in 0..<runs {
-                for frame in 1...FlipClockArt.flipFrames {
-                    let p = CGFloat(frame) / CGFloat(FlipClockArt.flipFrames)
+                for frame in 1...FlipClockArt.frameCount {
+                    let p = CGFloat(frame) / CGFloat(FlipClockArt.frameCount)
                     _ = FlipClockArt.bitmap(FlipClockFace(digits: "19", showsUnit: true),
                                             flips: tens.map { FlipClockFlip(index: $0.index, from: $0.from, progress: p) }, scale: 2)
                 }
@@ -58,7 +58,7 @@ extension RenderSurfaces {
         let still = clock.measure {
             for _ in 0..<runs { _ = FlipClockArt.bitmap(FlipClockFace(digits: "19", showsUnit: true), scale: 2) }
         }
-        print("FLIPCLOCK-COST still face at 2x: \(still / runs); two-digit flip, \(FlipClockArt.flipFrames) frames at 2x: \(flip / runs)")
+        print("FLIPCLOCK-COST still face at 2x: \(still / runs); two-digit flip, \(FlipClockArt.frameCount) frames at 2x: \(flip / runs)")
 
         // Settings with the picker on Flip clock.
         let before = model.menuBarStyle
@@ -118,10 +118,14 @@ extension RenderSurfaces {
             ctx.addPath(CGPath(roundedRect: faceRect.insetBy(dx: -5, dy: -3), cornerWidth: 5, cornerHeight: 5, transform: nil))
             ctx.fillPath()
         }
+        // Tinted as a template is: the image's alpha, in the bar's ink.
         ctx.saveGState()
-        ctx.clip(to: faceRect, mask: tile)
+        ctx.beginTransparencyLayer(in: faceRect, auxiliaryInfo: nil)
+        ctx.draw(tile, in: faceRect)
+        ctx.setBlendMode(.sourceIn)
         ctx.setFillColor(ink.cgColor)
         ctx.fill(faceRect)
+        ctx.endTransparencyLayer()
         ctx.restoreGState()
         x += faceWidth + 14
 

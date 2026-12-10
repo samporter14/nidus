@@ -115,7 +115,7 @@ struct FlipClockArtTests {
 
     @Test func oneFlipIsAShortRunOfFrames() {
         let frames = FlipClockArt.flipFrames(from: face("25"), to: face("24"))
-        #expect(frames.count == FlipClockArt.flipFrames)
+        #expect(frames.count == FlipClockArt.frameCount)
         #expect(frames.allSatisfy(\.isTemplate))
         #expect(FlipClockArt.flipDuration <= 0.35)
     }
@@ -180,14 +180,14 @@ struct FlipClockArtTests {
         let runs = 20
         let elapsed = clock.measure {
             for _ in 0..<runs {
-                for frame in 1...FlipClockArt.flipFrames {
-                    let p = CGFloat(frame) / CGFloat(FlipClockArt.flipFrames)
+                for frame in 1...FlipClockArt.frameCount {
+                    let p = CGFloat(frame) / CGFloat(FlipClockArt.frameCount)
                     _ = FlipClockArt.bitmap(new, flips: changed.map { FlipClockFlip(index: $0.index, from: $0.from, progress: p) }, scale: 2)
                 }
             }
         }
         let perFlip = elapsed / runs
-        print("FLIPCLOCK-COST one two-digit flip (\(FlipClockArt.flipFrames) frames at 2x): \(perFlip)")
+        print("FLIPCLOCK-COST one two-digit flip (\(FlipClockArt.frameCount) frames at 2x): \(perFlip)")
         #expect(perFlip < .milliseconds(50))
     }
 }

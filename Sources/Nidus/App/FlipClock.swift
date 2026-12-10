@@ -139,7 +139,7 @@ enum FlipClockArt {
     static let flapShade: CGFloat = 0.14
     static let unitAlpha: CGFloat = 0.7
     /// Frames in one flip and how long it takes.
-    static let flipFrames = 8
+    static let frameCount = 8
     static let flipDuration: TimeInterval = 0.3
 
     static var digitFont: NSFont { .monospacedDigitSystemFont(ofSize: 12.5, weight: .semibold) }
@@ -177,8 +177,8 @@ enum FlipClockArt {
     static func flipFrames(from old: FlipClockFace?, to face: FlipClockFace) -> [NSImage] {
         let changed = changedDigits(from: old, to: face)
         guard !changed.isEmpty else { return [] }
-        return (1...flipFrames).map { frame in
-            let progress = CGFloat(frame) / CGFloat(flipFrames)
+        return (1...frameCount).map { frame in
+            let progress = CGFloat(frame) / CGFloat(frameCount)
             let size = NSSize(width: width(of: face), height: tileHeight)
             let image = NSImage(size: size, flipped: false) { _ in
                 guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
