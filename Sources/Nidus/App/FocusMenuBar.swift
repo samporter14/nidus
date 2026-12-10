@@ -13,6 +13,11 @@
 //  and highlight, on the clock's baseline. The glyph sits over a blank image
 //  of its size, in the rect AppKit gives that image.
 //
+//  Or, as a setting, a flip clock in place of the brain (FlipClock.swift):
+//  the minutes on small tiles, drawn as the button's own template image.
+//  The glyph hides while it shows and does nothing each second; the image
+//  changes only when the minute does, with one short flip.
+//
 
 import AppKit
 import QuartzCore
@@ -29,6 +34,12 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
     private let presentation = FocusPopoverPresentation()
     private var popover: NSPopover? { presentation.popover }
     private let menu = NSMenu()
+    /// The flip clock on show, or nil while the glyph is.
+    private var flipFace: FlipClockFace?
+    /// Steps through a flip's frames; nil between flips.
+    private var flipTimer: Timer?
+    private var flipFrames: [NSImage] = []
+    private var flipFrameIndex = 0
 
     static let glyphSize: CGFloat = 18
     /// Holds the glyph's place, so the title lays out beside it.
@@ -76,6 +87,7 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
     }
 
     func stop() {
+        endFlip()
         presentation.close()
         if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
         frameObserver = nil
@@ -89,6 +101,9 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
     func sessionDidStart() {
         updateTime()
         guard let glyph else { return }
+        // The flip clock has flipped its tiles in; the hidden glyph just
+        // takes the brain, so the end of the session plays as it always has.
+        if flipFace != nil { return glyph.show(steadyState(), duration: 0) }
         if reducesMotion { return glyph.show(steadyState(), duration: 0.2) }
         var morphed = GlyphState.brain
         morphed.detail = 0
@@ -132,6 +147,9 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
     func sync() {
         updateTime()
         guard let glyph, !isTransitioning else { return }
+        // The flip clock stands in for the glyph: nothing to animate, and
+        // the hidden glyph is left alone until the clock goes.
+        if flipFace != nil { return }
         let target = steadyState()
         guard target != glyph.state else { return }
         if reducesMotion { return glyph.show(target, duration: 0) }
@@ -144,7 +162,7 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
 
     /// Something was just blocked: the brain flinches once.
     func flinch() {
-        guard let glyph, !isTransitioning, glyph.state.morph >= 1, !reducesMotion else { return }
+        guard let glyph, !isTransitioning, flipFace == nil, glyph.state.morph >= 1, !reducesMotion else { return }
         glyph.flinch()
     }
 
@@ -154,6 +172,10 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
     /// while a session runs, and only when the setting is on.
     private func updateTime() {
         guard let item, let button = item.button, let model else { return }
+        if model.menuBarStyle == .flipClock && (model.isActive || model.isOnBreak) {
+            return showFlipClock(model.flipClockFace, spoken: model.menuBarStatus.spoken, in: item, button)
+        }
+        if flipFace != nil { hideFlipClock(item, button) }
         let status = model.menuBarShowsTime && (model.isActive || model.isOnBreak) ? model.menuBarStatus : nil
         let text = status?.text ?? ""
         if text.isEmpty {
@@ -175,6 +197,72 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
             button.setAccessibilityValue(status?.spoken)
         }
         placeGlyph()
+    }
+
+    // MARK: Flip clock
+
+    /// Shows the face, flipping the digits that changed. A tick that reads
+    /// the same returns before drawing anything.
+    private func showFlipClock(_ face: FlipClockFace, spoken: String, in item: NSStatusItem, _ button: NSStatusBarButton) {
+        guard face != flipFace else { return }
+        let old = flipFace
+        let firstShow = old == nil
+        flipFace = face
+        if firstShow {
+            glyph?.isHidden = true
+            button.attributedTitle = NSAttributedString()
+            button.imagePosition = .imageOnly
+            item.length = NSStatusItem.variableLength
+        }
+        button.setAccessibilityValue(spoken)
+        endFlip()
+        // Only the digits flip; a pause or a break dims without one.
+        let digitsChanged = old.map { $0.digits != face.digits || $0.prefix != face.prefix || $0.showsUnit != face.showsUnit } ?? true
+        let frames = digitsChanged && !reducesMotion ? FlipClockArt.flipFrames(from: old, to: face) : []
+        guard !frames.isEmpty else {
+            button.image = FlipClockArt.image(face)
+            return
+        }
+        flipFrames = frames
+        flipFrameIndex = 0
+        button.image = frames[0]
+        let timer = Timer(timeInterval: FlipClockArt.flipDuration / Double(frames.count), repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stepFlip() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        flipTimer = timer
+    }
+
+    /// The next frame of a flip; the settled face after the last.
+    private func stepFlip() {
+        guard let button = item?.button else { return endFlip() }
+        flipFrameIndex += 1
+        if flipFrameIndex < flipFrames.count {
+            button.image = flipFrames[flipFrameIndex]
+        } else {
+            endFlip()
+            if let flipFace { button.image = FlipClockArt.image(flipFace) }
+        }
+    }
+
+    /// Back to the glyph: the session or break is over, or the setting
+    /// changed.
+    private func hideFlipClock(_ item: NSStatusItem, _ button: NSStatusBarButton) {
+        endFlip()
+        flipFace = nil
+        button.image = Self.placeholder
+        button.imagePosition = .imageOnly
+        button.attributedTitle = NSAttributedString()
+        item.length = NSStatusItem.squareLength
+        button.setAccessibilityValue(nil)
+        glyph?.isHidden = false
+    }
+
+    private func endFlip() {
+        flipTimer?.invalidate()
+        flipTimer = nil
+        flipFrames = []
+        flipFrameIndex = 0
     }
 
     /// Puts the glyph where AppKit put the blank image it stands in for.

@@ -233,10 +233,15 @@ struct FocusGeneralPage: View {
             settingsSectionHeader("Menu bar and login")
         } content: {
             NidusSettingsCard {
-                NidusToggleRow(title: "Time left in the menu bar",
-                                 subtitle: "Shows the countdown beside the brain while a session runs.",
-                                 isOn: model.binding(\.menuBarShowsTime))
-                    .id("menu-bar-time")
+                NidusGroupedPickerRow(title: "Menu bar during a session",
+                                        subtitle: model.menuBarStyle.subtitle) {
+                    Picker("Menu bar during a session", selection: model.binding(\.menuBarStyle)) {
+                        ForEach(MenuBarStyle.allCases) { style in
+                            Text(style.label).tag(style)
+                        }
+                    }
+                }
+                .id("menu-bar-time")
                 NidusToggleRow(title: "Botanical stamps beside Today",
                                  subtitle: "A small leaf or flower for each of the past seven days with a recorded session. Hidden when session history is off.",
                                  isOn: model.binding(\.showsBotanicalStamps))

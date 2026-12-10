@@ -779,6 +779,7 @@ extension NidusModel {
         static let recordsHistory = "recordsHistory"
         static let welcomed = "welcomed"
         static let menuBarShowsTime = "menuBarShowsTime"
+        static let menuBarStyle = "menuBarStyle"
         static let showsBotanicalStamps = "showsBotanicalStamps"
         static let recentGoals = "recentGoals"
         static let strictMode = "strictMode"
@@ -970,11 +971,32 @@ extension NidusModel {
         set { setPreference(newValue, Key.breakMinutes) }
     }
 
-    /// The time left beside the menu bar glyph while a session runs. Off by
-    /// default: the filling brain is the clock.
+    /// What the menu bar shows during a session: the filling brain (the
+    /// default), the brain with the time beside it, or the flip clock.
+    /// Before 0.8.2 there was only the time switch; a Mac that turned it on
+    /// and never chose a style reads Brain and time.
+    var menuBarStyle: MenuBarStyle {
+        get {
+            let raw = preference(Key.menuBarStyle, default: "")
+            if let style = MenuBarStyle(rawValue: raw) { return style }
+            return preference(Key.menuBarShowsTime, default: false) ? .brainAndTime : .brain
+        }
+        set {
+            setPreference(newValue.rawValue, Key.menuBarStyle)
+            // Kept in step, so an older Nidus reading these settings shows
+            // the time when it should.
+            setPreference(newValue == .brainAndTime, Key.menuBarShowsTime)
+            menuBar?.sync()
+        }
+    }
+
+    /// The time left beside the menu bar glyph while a session runs: true
+    /// for Brain and time. Off by default: the filling brain is the clock.
     var menuBarShowsTime: Bool {
-        get { preference(Key.menuBarShowsTime, default: false) }
-        set { setPreference(newValue, Key.menuBarShowsTime); menuBar?.sync() }
+        get { menuBarStyle == .brainAndTime }
+        set {
+            if newValue { menuBarStyle = .brainAndTime } else if menuBarStyle == .brainAndTime { menuBarStyle = .brain }
+        }
     }
 
     /// Optional, static marks for the past seven days. Uses recorded history

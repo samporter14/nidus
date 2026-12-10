@@ -62,7 +62,8 @@ and the categories to block, and press Start. Until the session ends:
   <img src="docs/block-page.png" width="480" alt="The block page: Stay with it. youtube.com is blocked until your session ends. Your goal: Write the launch post. A Snooze for 3 minutes button">
 - **The menu bar glyph keeps time.** At rest it is a virus particle; when a
   session starts it becomes a brain, and fills as the session runs. Settings
-  can show the minutes beside it.
+  can show the minutes beside it, or swap the brain for a small flip clock of
+  the minutes left.
 - **You stay in charge.** Pause or add five minutes from the popover or the
   right-click menu, and snooze one app or site for a few minutes from its card
   or the block page.
