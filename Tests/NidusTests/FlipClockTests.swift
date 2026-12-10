@@ -116,7 +116,7 @@ struct FlipClockArtTests {
     @Test func oneFlipIsAShortRunOfFrames() {
         let frames = FlipClockArt.flipFrames(from: face("25"), to: face("24"))
         #expect(frames.count == FlipClockArt.frameCount)
-        #expect(frames.allSatisfy(\.isTemplate))
+        #expect(frames.allSatisfy { $0.isTemplate })
         #expect(FlipClockArt.flipDuration <= 0.35)
     }
 
