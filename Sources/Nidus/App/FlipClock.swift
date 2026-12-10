@@ -129,7 +129,7 @@ enum FlipClockArt {
     static let tileWidth: CGFloat = 11
     static let tileHeight: CGFloat = 16
     static let cornerRadius: CGFloat = 3
-    static let tileGap: CGFloat = 2
+    static let tileGap: CGFloat = 1.5
     static let colonWidth: CGFloat = 4
     static let seam: CGFloat = 1
     static let unitGap: CGFloat = 3
@@ -237,7 +237,7 @@ enum FlipClockArt {
         var x: CGFloat = 0
         if !face.prefix.isEmpty {
             let prefix = text(face.prefix, prefixFont, 1)
-            let y = baseline(for: prefixFont) + prefixFont.descender
+            let y = baseline(for: digitFont) + prefixFont.descender // the digits' baseline
             prefix.draw(at: NSPoint(x: 0, y: y))
             x += ceil(prefix.size().width)
         }
