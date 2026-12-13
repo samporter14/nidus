@@ -156,6 +156,14 @@ enum SettingsJumpIndex {
                   ["all day", "stop counting", "without input", "idle", "keep daily records", "retention", "window names",
                    "page names", "excluded apps", "export activity", "accessibility", "window access", "website access",
                    "track activity"]),
+            // Last in Activity, so the entries above keep their words first.
+            .init("activity-search", "Search activity", page: NidusModel.activitySearchPageID, section: "Search",
+                  pageTitle: "Search activity",
+                  ["search", "find", "look up", "which page", "what was i reading", "paper", "document", "title",
+                   "website", "past days"]),
+            .init("lab-log", "Export lab log", page: NidusModel.activitySearchPageID, section: "Search",
+                  pageTitle: "Search activity",
+                  ["lab log", "markdown", "daily log", "notebook", "journal", "day summary", "export day"]),
 
             // Stats
             .init("stats", "Stats", page: SettingsTab.stats.pageID,

@@ -22,12 +22,14 @@ struct FocusActivityPage: View {
 
     init(model: NidusModel, now: Date? = nil, calendar: Calendar = .current,
          initialSessionID: UUID? = nil, initialPeriod: ActivityPeriod = .today,
-         initialListKind: ActivityListKind = .apps, initialCategoryFilter: String? = nil) {
+         initialListKind: ActivityListKind = .apps, initialCategoryFilter: String? = nil, initialDay: Date? = nil) {
         self.model = model
         self.now = now
         self.calendar = calendar
         self.initialSessionID = initialSessionID
-        _period = State(initialValue: initialPeriod)
+        _period = State(initialValue: initialDay == nil ? initialPeriod : .today)
+        // Opened on one day (from Search's "Show this day").
+        _periodOffset = State(initialValue: initialDay.map { ActivityPeriod.dayOffset(of: $0, from: now ?? Date(), calendar: calendar) } ?? 0)
         _listKind = State(initialValue: initialListKind)
         _categoryFilter = State(initialValue: initialCategoryFilter)
     }
@@ -208,9 +210,21 @@ struct FocusActivityPage: View {
     private var hero: some View {
         NidusSettingsSection {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Activity")
-                    .font(.solanum(.display))
-                    .foregroundStyle(Solanum.ink)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Activity")
+                        .font(.solanum(.display))
+                        .foregroundStyle(Solanum.ink)
+                    Spacer()
+                    if period == .today {
+                        Button { model.exportLabLog(day: requestedInterval.start) } label: { Image(systemName: "doc.text") }
+                            .help("Export lab log for this day: sessions, categories, documents and time away, as Markdown")
+                            .accessibilityLabel("Export lab log for this day")
+                    }
+                    Button(action: model.openActivitySearch) { Image(systemName: "magnifyingglass") }
+                        .help("Search the days of activity kept on this Mac")
+                        .accessibilityLabel("Search activity")
+                }
+                .buttonStyle(.borderless)
                 Text(model.activityAllDayEnabled ? "A record of your day: what was in front, and when."
                                                  : "A record of what was in front during focus sessions.")
                     .font(.solanum(.body))
