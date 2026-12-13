@@ -991,8 +991,14 @@ final class ActivityRecorder {
         } else if current.segment.url != nil, detailURL != nil,
                   !ActivityTimeline.samePage(current.segment.url, detailURL) {
             change(to: site, title: title, url: detailURL, at: t)
-        } else if current.segment.site == site, title == nil || current.segment.title == nil {
+        } else if current.segment.site == site,
+                  current.segment.title == nil || (title == nil && !Self.namesItsWindow(app.id)) {
             // A name arriving late, or one read that returned none.
+            // A coding or document app's read that names nothing is a real
+            // answer, though (a shell at the home folder, the document
+            // closed): keeping the old name would bill the next hour to a
+            // project left behind. A window it couldn't read at all comes
+            // back as a failed read instead (ActivityProbe.detail).
             open?.segment.title = title ?? current.segment.title
             open?.segment.url = detailURL ?? current.segment.url
         } else if current.segment.site != site || current.segment.title != title {
@@ -1000,6 +1006,12 @@ final class ActivityRecorder {
         } else {
             open?.segment.url = detailURL ?? current.segment.url
         }
+    }
+
+    /// Apps whose read is the focused window's title alone, so no title
+    /// means the window names nothing, not that the name is still coming.
+    static func namesItsWindow(_ bundleID: String) -> Bool {
+        ActivityProjectTitle.isProjectApp(bundleID) || ActivityProbe.documentApps.contains(bundleID)
     }
 
     private func change(to site: String?, title: String?, url: String? = nil, at t: Date) {

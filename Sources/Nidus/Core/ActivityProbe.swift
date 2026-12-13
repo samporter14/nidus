@@ -58,12 +58,19 @@ enum ActivityProbe {
         }
         if bundleID == capsidID { return titles ? CapsidActivityContext.read(pid: pid) : nil }
         // Coding apps: the project their window names, never the file or shell.
+        // A window title that couldn't be read at all (no focused window, or
+        // the app too busy to answer) is a failed read, not "no project" or
+        // "no document": the recorder rides over one failed read, while a
+        // read that names nothing ends the old name (ActivityRecorder.take).
         if ActivityProjectTitle.isProjectApp(bundleID) {
             guard titles else { return nil }
-            return ActivityDetail(site: nil, title: ActivityProjectTitle.project(from: windowTitle(pid: pid), bundleID: bundleID))
+            guard let window = windowTitle(pid: pid) else { return nil }
+            return ActivityDetail(site: nil, title: ActivityProjectTitle.project(from: window, bundleID: bundleID))
         }
         guard documentApps.contains(bundleID) else { return nil }
-        let title = titles ? usefulTitle(documentTitle(windowTitle(pid: pid), bundleID: bundleID)) : nil
+        guard titles else { return ActivityDetail(site: nil, title: nil) }
+        guard let window = windowTitle(pid: pid) else { return nil }
+        let title = usefulTitle(documentTitle(window, bundleID: bundleID))
         return ActivityDetail(site: nil, title: title)
     }
 

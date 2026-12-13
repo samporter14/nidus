@@ -519,6 +519,42 @@ struct ActivityRecorderTests {
         #expect(rig.stretches.map(\.title) == ["Paper A.pdf", "Paper B.pdf"])
     }
 
+    @Test func aShellLeavingItsProjectEndsTheProjectsName() {
+        var settings = ActivityRecorderSettings(enabled: true)
+        settings.titles = true
+        let rig = Rig(settings: settings)
+        let terminal = ActivityFrontApp(id: ActivityProjectTitle.terminalID, name: "Terminal", pid: 16)
+        rig.start(terminal)
+        rig.host.answer(ActivityDetail(site: nil, title: "nidus"))
+        rig.work(4)
+        // `cd ~`: the window now names no project.
+        rig.host.answer(ActivityDetail(site: nil, title: nil))
+        rig.clock.advance(4)
+        #expect(rig.stretches.map(\.title) == ["nidus", nil])
+    }
+
+    @Test func closingTheDocumentEndsItsName() {
+        var settings = ActivityRecorderSettings(enabled: true)
+        settings.titles = true
+        let rig = Rig(settings: settings)
+        rig.start(Rig.preview)
+        rig.host.answer(ActivityDetail(site: nil, title: "Paper.pdf"))
+        rig.work(4)
+        rig.host.answer(ActivityDetail(site: nil, title: nil))
+        rig.clock.advance(4)
+        #expect(rig.stretches.map(\.title) == ["Paper.pdf", nil])
+    }
+
+    @Test func aPageWhoseNameIsMissedOnceKeepsIt() {
+        let rig = Rig(settings: ActivityRecorderSettings(enabled: true, titles: true))
+        rig.start(Rig.chrome)
+        rig.host.answer(ActivityDetail(site: nil, title: "A paper", domain: "nature.com"))
+        rig.work(4)
+        rig.host.answer(ActivityDetail(site: nil, title: nil, domain: "nature.com"))
+        rig.clock.advance(4)
+        #expect(rig.stretches.map(\.title) == ["A paper"], "Browsers still ride over a read with no name")
+    }
+
     @Test func aRunningSessionSharesTheRecordersRead() {
         let rig = Rig()
         rig.start(Rig.chrome)
