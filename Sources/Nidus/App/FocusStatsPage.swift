@@ -244,7 +244,11 @@ extension NidusModel {
     /// there. The file is built first, so a failure is said before the panel,
     /// not after.
     func exportHistory(as format: HistoryExport.Format) {
-        guard let sessions = controller?.history.sessions, !sessions.isEmpty else { return }
+        // The same filter as Activity and its export: an app excluded from
+        // Activity is left out of the file too. The saved history keeps it,
+        // so letting the app in again brings it back.
+        let excluded = activityExcludedApps
+        guard let sessions = controller?.history.sessions.map({ $0.hiding(excluded) }), !sessions.isEmpty else { return }
         let data: Data
         do {
             switch format {

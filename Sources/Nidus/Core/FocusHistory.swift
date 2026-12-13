@@ -119,6 +119,11 @@ extension SessionEntry {
         entry.activity = activity?.filter { !apps.contains($0.appID) }
         entry.activitySegments = activitySegments?.filter { !apps.contains($0.appID) }
         entry.foreground = foreground.filter { !apps.contains($0.key) }
+        // An excluded app's name stays only where a block, quit or snooze
+        // still names it: those are about blocking, not Activity.
+        for app in apps where blocks[app] == nil && quits[app] == nil && snoozeCounts[app] == nil {
+            entry.names.removeValue(forKey: app)
+        }
         return entry
     }
 }
