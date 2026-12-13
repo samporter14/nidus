@@ -140,7 +140,7 @@ struct ActivitySearchTests {
         let morning = hits.last
         #expect(morning?.start == at(8, 9, 0))
         #expect(morning?.end == at(8, 9, 20))
-        #expect(morning?.seconds == 18 * 60, "the gap is not counted")
+        #expect(morning?.seconds == 18.0 * 60, "the gap is not counted")
         #expect(morning?.count == 2)
         #expect(hits.first?.start == at(8, 15, 0))
     }
