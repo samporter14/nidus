@@ -407,8 +407,8 @@ struct CountAsMenuPicture: View {
         HStack(alignment: .top, spacing: 16) {
             ForEach(items.indices, id: \.self) { index in
                 let target = items[index]
-                let why = categorizer.explain(appID: target.appID ?? "", site: target.site, url: target.url, title: target.project)
-                let current = model.activityAssignment(appID: target.appID, site: target.site, url: target.url)
+                let why = target.explain(using: categorizer)
+                let current = ActivityGroup(id: why.group)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: "Count \(target.label) as").font(.system(size: 13, weight: .semibold))
                     Text(verbatim: categorizer.reason(why, subject: target.label))

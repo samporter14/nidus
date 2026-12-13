@@ -85,3 +85,57 @@ struct ActivityDomainOverrideTests {
         #expect(overrides.isEmpty)
     }
 }
+
+/// Review 2026-12-12: Count as on a row reads and writes one subject. A
+/// browser's app row is the browser as a whole, apart from its local pages,
+/// its sites and their domains.
+struct CountAsSubjectTests {
+    private let safari = "com.apple.Safari"
+    private let work = FocusCategory.workSeed
+
+    private func categorizer(_ overrides: ActivityOverrides) -> ActivityCategorizer {
+        ActivityCategorizer(categories: [], work: work, overrides: overrides)
+    }
+
+    @Test func theBrowsersRowIsTheBrowserNotItsLocalPages() throws {
+        let row = try #require(ActivityCountTarget(rank: ActivityRank(id: safari, name: "Safari", seconds: 60), kind: .apps))
+        #expect(row.subject == .app(safari))
+        #expect(row.isBrowserApp)
+        var overrides = ActivityOverrides()
+        // Local pages left Uncategorized on purpose, then Safari set to Work.
+        overrides.set(.uncategorized, subject: .page(.local), name: "Local and browser pages")
+        overrides.set(.work, subject: .app(safari), name: "Safari")
+        let c = categorizer(overrides)
+        #expect(row.explain(using: c).group == ActivityCategorizer.workID, "the menu shows what was chosen for Safari")
+        #expect(row.explain(using: c).step == .appOverride)
+        // And it is what an ordinary website with no rule counts as.
+        #expect(c.category(appID: safari, site: "example.org", url: "https://example.org/") == ActivityCategorizer.workID)
+        // The local pages keep their own choice.
+        #expect(c.category(appID: safari, site: nil) == nil)
+    }
+
+    @Test func aPageWithNoWebsiteIsItsBucketAndASiteIsItsHost() throws {
+        var science = ActivityRank(id: "Claude Science", name: "Claude Science", seconds: 60)
+        science.sourceAppID = safari
+        science.sourceAppName = "Safari"
+        let bucket = try #require(ActivityCountTarget(rank: science, kind: .websites))
+        #expect(bucket.subject == .page(.science))
+        #expect(bucket.label == ActivityOverrides.BrowserPage.science.title)
+        #expect(!bucket.isBrowserApp)
+
+        var site = ActivityRank(id: "nature.com", name: "nature.com", seconds: 60, url: "https://nature.com/a")
+        site.sourceAppID = safari
+        site.sourceAppName = "Safari"
+        let page = try #require(ActivityCountTarget(rank: site, kind: .websites))
+        #expect(page.subject == .site("nature.com"))
+    }
+
+    @Test func anOrdinaryAppReadsAsItAlwaysDid() throws {
+        var overrides = ActivityOverrides()
+        overrides.set(.work, subject: .app("com.example.Notes"), name: "Notes")
+        let c = categorizer(overrides)
+        let row = try #require(ActivityCountTarget(rank: ActivityRank(id: "com.example.Notes", name: "Notes", seconds: 60), kind: .apps))
+        #expect(!row.isBrowserApp)
+        #expect(row.explain(using: c) == c.explain(appID: "com.example.Notes", site: nil))
+    }
+}
