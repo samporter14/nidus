@@ -41,7 +41,7 @@ extension NidusModel {
     func todayOverview(now: Date = Date()) -> TodayOverview? {
         guard let controller else { return nil }
         let recorder = controller.activityRecorder
-        var log = recorder.today()
+        var log = TodayOverview.todaysLog(recorder.today(), now: now)
         // The recorder is off in Demo mode, so show the day seeded on disk.
         if Demo.isActive, let seeded = recorder.store.load(day: ActivityDayLog.key(for: now, calendar: .current)) { log = seeded }
         var live: ActivityRibbon.Focus?
