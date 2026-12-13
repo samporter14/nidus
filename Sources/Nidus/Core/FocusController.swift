@@ -216,7 +216,7 @@ final class FocusController: ObservableObject {
     /// `now` is the engine's clock; tests move it by hand, and then trust it
     /// for the countdown. Left out, the countdown runs on the system's
     /// monotonic clock, which setting the date cannot move.
-    init(directory: URL, now: (() -> Date)? = nil) {
+    init(directory: URL, now: (() -> Date)? = nil, historyFallback: URL? = nil) {
         blockPage = BlockPage(directory: directory)
         let browsers = BrowserBlocker(blockPage: blockPage)
         self.browsers = browsers
@@ -239,7 +239,7 @@ final class FocusController: ObservableObject {
             engine = SessionEngine(store: store, monotonic: { SessionEngine.systemMonotonic() })
         }
         tabsRestoredMarker = directory.appendingPathComponent("tabs-restored")
-        history = FocusHistory(url: directory.appendingPathComponent("history.json"))
+        history = FocusHistory(url: directory.appendingPathComponent("history.json"), fallbackDirectory: historyFallback)
         activityRecorder = ActivityRecorder(store: ActivityDayStore(directory: directory.appendingPathComponent("Activity", isDirectory: true)),
                                             host: SystemActivityHost(queue: DispatchQueue(label: "focus.activity.day", qos: .utility)),
                                             uptime: { ProcessInfo.processInfo.systemUptime })
@@ -363,6 +363,7 @@ final class FocusController: ObservableObject {
         enforcing = nil
         engine.checkpoint()
         engine.onEvent = { _ in }
+        history.preserveUnsaved()
         history.flush()
     }
 
@@ -371,6 +372,9 @@ final class FocusController: ObservableObject {
     /// quits and as the Mac logs out or powers off, so a session that ended a
     /// moment before is on disk even if the process is then killed.
     func flushPendingSaves() {
+        // Sessions waiting on a history file that can't be read are kept in
+        // a file of their own rather than lost with the process.
+        history.preserveUnsaved()
         history.flush()
         activityRecorder.store.flush()
     }
@@ -460,13 +464,20 @@ final class FocusController: ObservableObject {
     /// Moves only when the record is wiped, unlike `historyVersion`.
     private(set) var historyClears = 0
 
-    func clearHistory() {
-        history.clear()
+    /// Returns the copies Nidus set aside (unreadable history or session
+    /// files, sessions kept aside) that could not be removed, for the owner
+    /// to name. Day files, and days set aside as unreadable, go on the
+    /// Activity writer; a failure there shows as changes not saved.
+    @discardableResult
+    func clearHistory() -> [URL] {
+        var left = history.clear()
         invalidateActivityProbe()
         engine.clearCurrentActivity()
+        left += engine.removeSetAsideCopies()
         activityRecorder.clear()
         historyClears += 1
         historyVersion += 1
+        return left
     }
 
     /// Called only from an explicit Settings action; never from a timer.

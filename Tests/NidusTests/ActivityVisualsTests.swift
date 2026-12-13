@@ -266,6 +266,36 @@ import Testing
         #expect(await loads.asked.count == 2)
     }
 
+    /// Review 2026-12-12: time away labelled on an earlier day must reach the
+    /// week, trends and drift, which read finished days from this cache.
+    @Test func anEarlierDayChangedByHandIsReadAgain() async {
+        let cache = ActivityDigestCache(), loads = Loads(), cal = calendar
+        let bench = AwayLabel(id: "bench", name: "Bench", symbol: "flask", countAs: ActivityCategorizer.workID)
+        let sorter = ActivityCategorizer(categories: [], work: work, awayLabels: [bench])
+        var labelled = dayLog("2026-11-03", 3)
+        labelled.label(DateInterval(start: date(3, 11), end: date(3, 11.5)), with: bench)
+        final class Box: @unchecked Sendable { var log: ActivityDayLog; init(_ log: ActivityDayLog) { self.log = log } }
+        let box = Box(dayLog("2026-11-03", 3))
+        let load: @Sendable ([String]) async -> [ActivityDayLog] = { missing in
+            await loads.note(missing)
+            return [box.log].filter { missing.contains($0.day) }
+        }
+        let workID = ActivityCategorizer.workID
+        let before = await cache.digest(grid: [], week: ["2026-11-03"], today: "2026-11-09", live: nil, signature: signature(),
+                                        categorizer: sorter, calendar: cal, load: load)
+        #expect(before.byDay["2026-11-03"]?[workID] == 3600)
+        box.log = labelled
+        let stale = await cache.digest(grid: [], week: ["2026-11-03"], today: "2026-11-09", live: nil, signature: signature(),
+                                       categorizer: sorter, calendar: cal, load: load)
+        #expect(stale.byDay["2026-11-03"]?[workID] == 3600, "nothing said the day changed")
+        let after = await cache.digest(grid: [], week: ["2026-11-03"], today: "2026-11-09", live: nil, signature: signature(),
+                                       edits: ["2026-11-03": 1], categorizer: sorter, calendar: cal, load: load)
+        #expect(after.byDay["2026-11-03"]?[workID] == TimeInterval(3600 + 1800))
+        _ = await cache.digest(grid: [], week: ["2026-11-03"], today: "2026-11-09", live: nil, signature: signature(),
+                               edits: ["2026-11-03": 1], categorizer: sorter, calendar: cal, load: load)
+        #expect(await loads.asked.count == 2, "read again once per change")
+    }
+
     // MARK: Week at a glance
 
     /// A finished range unless `today` says otherwise.

@@ -190,6 +190,9 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
             // Paused, the digits dim with the brain; a break's are quiet too.
             if model.isPaused || model.isOnBreak { attributes[.foregroundColor] = NSColor.secondaryLabelColor }
             let title = NSAttributedString(string: text, attributes: attributes)
+            // What VoiceOver says is kept current on its own: it can change
+            // when the title doesn't.
+            setSpoken(status?.spoken, on: button)
             guard button.attributedTitle != title || button.imagePosition != .imageLeading else { return }
             button.attributedTitle = title
             button.imagePosition = .imageLeading
@@ -202,8 +205,11 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
     // MARK: Flip clock
 
     /// Shows the face, flipping the digits that changed. A tick that reads
-    /// the same returns before drawing anything.
+    /// the same returns before drawing anything, but not before what
+    /// VoiceOver says is brought up to date: the tiles show whole minutes
+    /// (25:00 and 24:01 both read 25), the spoken value the clock.
     private func showFlipClock(_ face: FlipClockFace, spoken: String, in item: NSStatusItem, _ button: NSStatusBarButton) {
+        setSpoken(spoken, on: button)
         guard face != flipFace else { return }
         let old = flipFace
         let firstShow = old == nil
@@ -214,7 +220,6 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
             button.imagePosition = .imageOnly
             item.length = NSStatusItem.variableLength
         }
-        button.setAccessibilityValue(spoken)
         endFlip()
         // Only the digits flip; a pause or a break dims without one.
         let digitsChanged = old.map { $0.digits != face.digits || $0.prefix != face.prefix || $0.showsUnit != face.showsUnit } ?? true
@@ -256,6 +261,12 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
         item.length = NSStatusItem.squareLength
         button.setAccessibilityValue(nil)
         glyph?.isHidden = false
+    }
+
+    /// Sets the spoken value only when it changed.
+    private func setSpoken(_ spoken: String?, on button: NSStatusBarButton) {
+        guard (button.accessibilityValue() as? String) != spoken else { return }
+        button.setAccessibilityValue(spoken)
     }
 
     private func endFlip() {
@@ -504,14 +515,22 @@ struct MenuBarStatus: Equatable {
 
     /// A block of a sequence reads "2/3 \u{00B7} 18:40" (its number among the
     /// work blocks, then the clock); a break, an ordinary session and an
-    /// open-ended block read the clock alone, as before.
+    /// open-ended block read the clock alone, as before. A paused session
+    /// says so first: the dimmed digits are the only other sign of it.
     static func make(clock: String, onBreak: Bool, openEnded: Bool, remaining: TimeInterval,
-                     block: (number: Int, of: Int)?) -> MenuBarStatus {
+                     block: (number: Int, of: Int)?, paused: Bool = false) -> MenuBarStatus {
         if onBreak { return MenuBarStatus(text: clock, spoken: "\(clock) of break left") }
-        if openEnded { return MenuBarStatus(text: clock, spoken: "\(clock) focused") }
-        guard let block else { return MenuBarStatus(text: clock, spoken: "\(clock) left") }
-        return MenuBarStatus(text: "\(block.number)/\(block.of) \u{00B7} \(clock)",
-                             spoken: "Block \(block.number) of \(block.of), \(FocusFormat.spoken(remaining))")
+        var status: MenuBarStatus
+        if openEnded {
+            status = MenuBarStatus(text: clock, spoken: "\(clock) focused")
+        } else if let block {
+            status = MenuBarStatus(text: "\(block.number)/\(block.of) \u{00B7} \(clock)",
+                                   spoken: "Block \(block.number) of \(block.of), \(FocusFormat.spoken(remaining))")
+        } else {
+            status = MenuBarStatus(text: clock, spoken: "\(clock) left")
+        }
+        if paused { status.spoken = "Paused, " + status.spoken }
+        return status
     }
 }
 
@@ -519,6 +538,6 @@ extension NidusModel {
     var menuBarStatus: MenuBarStatus {
         let run = isOnBreak ? nil : runningSequence
         return MenuBarStatus.make(clock: clockText, onBreak: isOnBreak, openEnded: isOpenEnded, remaining: remaining,
-                                  block: run.map { ($0.blockNumber, $0.workCount) })
+                                  block: run.map { ($0.blockNumber, $0.workCount) }, paused: isPaused)
     }
 }

@@ -135,6 +135,7 @@ extension NidusModel {
         let live = recorder.isRecording ? recorder.today() : await recorder.store.load(days: [today]).first
         let digests = driftDigests
         let perDay = await digests.chains(days: keys, today: today, live: live?.hiding(excluded), signature: signature,
+                                          edits: recorder.pastDayEdits,
                                           categorizer: categorizer, calendar: calendar) { missing in
             await recorder.store.load(days: missing).map { $0.hiding(excluded) }
         }
@@ -175,12 +176,12 @@ extension NidusModel {
 extension ActivityDigestCache {
     /// Each day's drift chains, from the cached day digests.
     func chains(days: [String], today: String, live: ActivityDayLog?, signature: ActivityDigestSignature,
-                categorizer: ActivityCategorizer, calendar: Calendar,
+                edits: [String: Int] = [:], categorizer: ActivityCategorizer, calendar: Calendar,
                 load: @Sendable ([String]) async -> [ActivityDayLog]) async -> [String: [ActivityDriftChain]] {
         var result: [String: [ActivityDriftChain]] = [:]
         for day in days {
             let digest = await self.digest(grid: [], week: [], chains: [day], today: today, live: live, signature: signature,
-                                           categorizer: categorizer, calendar: calendar, load: load)
+                                           edits: edits, categorizer: categorizer, calendar: calendar, load: load)
             result[day] = Array(digest.chains.values)
         }
         return result

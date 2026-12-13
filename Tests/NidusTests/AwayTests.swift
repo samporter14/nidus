@@ -439,6 +439,19 @@ struct AwayRecorderTests {
         rig.recorder.removeAway(id: id, day: "2026-11-04")
         #expect(rig.recorder.today().away == nil)
     }
+
+    /// Review 2026-12-12: a change to an earlier day is counted, so a cache of
+    /// finished days (the week, trends and drift) reads that day again.
+    @Test func changingAnEarlierDayCountsAnEditForThatDayOnly() {
+        let rig = AwayRig(at: "2026-11-05T00:40:00Z")
+        #expect(rig.recorder.pastDayEdits.isEmpty)
+        rig.recorder.labelAway(DateInterval(start: time("2026-11-04T23:30:00Z"), end: time("2026-11-05T00:30:00Z")), with: lunch)
+        #expect(rig.recorder.pastDayEdits == ["2026-11-04": 1], "today is never cached, so it isn't counted")
+        let id = rig.day("2026-11-04")?.awayEntries.first?.id ?? ""
+        rig.recorder.removeAway(id: id, day: "2026-11-04")
+        #expect(rig.recorder.pastDayEdits == ["2026-11-04": 2])
+        #expect(rig.day("2026-11-04")?.away == nil)
+    }
 }
 
 // MARK: - Counting
@@ -631,5 +644,50 @@ struct AwayExportAndDriftTests {
         let split = chains(stretches, away: [entry(500, 520)])
         #expect(split.count == 1)
         #expect(split[0].seconds == 200, "Away ends the run: only the first side follows Word")
+    }
+}
+
+// MARK: - 0.8.3 review: a session's own record is taken time too
+
+@Suite("Time away never counts over a session's own record")
+struct AwaySessionOverlapTests {
+    // 9:00–9:15 and 10:00–10:10 in the day's file; a session 9:15–9:45 with
+    // no daily record; asked at 9:50.
+    private var log: ActivityDayLog { dayLog(stretches: [stretch(0, 900), stretch(3600, 600)]) }
+    private var session: SessionEntry {
+        SessionEntry(start: at(900), end: at(2700), focused: 1800, planned: 1800, outcome: .completed,
+                     activitySegments: [stretch(900, 1800)])
+    }
+    private var dayBounds: DateInterval { DateInterval(start: at(-9 * 3600), end: at(5400)) }
+
+    private func work(_ scope: ActivityScope, _ sorter: ActivityCategorizer) -> TimeInterval {
+        scope.categoryTotals(using: sorter).first { $0.id == ActivityCategorizer.workID }?.seconds ?? 0
+    }
+
+    @Test func theGapOfferedIsOnlyTheTimeNothingCovers() {
+        let scope = ActivityScope(logs: [log], sessions: [session], calendar: utc)
+        #expect(scope.sessionOnlyIntervals == [gap(900, 2700)])
+        let offered = log.unlabelledGap(at: at(3000), within: dayBounds, alsoTaken: scope.sessionOnlyIntervals)
+        #expect(offered == gap(2700, 3600), "9:45–10:00, not 9:15–10:00")
+    }
+
+    @Test func savingALabelOverTheSessionKeepsWorkWithinTheClock() {
+        let sorter = categorizer()
+        let scope = ActivityScope(logs: [log], sessions: [session], calendar: utc)
+        var labelled = log
+        // Even a label asked for over the whole gap is clipped where it's saved.
+        labelled.label(gap(900, 3600), with: bench, alsoTaken: scope.sessionOnlyIntervals)
+        #expect(labelled.awayEntries.map(\.interval) == [gap(2700, 3600)])
+        let after = ActivityScope(logs: [labelled], sessions: [session], awayFrom: sorter, calendar: utc)
+        #expect(work(after, sorter) == 70 * 60, "70 minutes of Work in 70 minutes")
+    }
+
+    @Test func aLabelSavedBeforeTheCheckIsCutWhereItIsRead() {
+        let sorter = categorizer()
+        let old = dayLog(stretches: [stretch(0, 900), stretch(3600, 600)], away: [entry(900, 3600)])
+        let scope = ActivityScope(logs: [old], sessions: [session], awayFrom: sorter, calendar: utc)
+        #expect(work(scope, sorter) == 70 * 60)
+        #expect(scope.awayEntries.map(\.interval) == [gap(2700, 3600)])
+        #expect(ActivityScope.savedAwayID(scope.awayEntries[0].id) == old.awayEntries[0].id)
     }
 }

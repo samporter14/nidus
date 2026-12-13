@@ -20,7 +20,8 @@ enum ActivityExport {
 
     /// One row a stretch, cut where a session starts or ends so `in_focus` is
     /// true of the whole row. A session with no daily record behind it gives
-    /// its own rows, spanning the session. `category` and `counts_as` are read
+    /// its own rows, spanning the session; one partly in the record gives a
+    /// row for each part of its timeline the record doesn't cover. `category` and `counts_as` are read
     /// by `categorizer` as Activity reads them now; without one they are blank.
     static func csv(logs: [ActivityDayLog], sessions: [SessionEntry], categorizer: ActivityCategorizer? = nil,
                     calendar: Calendar = .current) -> String {
@@ -68,7 +69,20 @@ enum ActivityExport {
                          + reading(appID: ActivityAway.appPrefix + entry.labelID, site: nil, url: nil, title: nil)
                          + ["", Kind.away.rawValue, local.string(from: entry.start)]))
         }
-        for session in sessions where !stretches.contains(where: { $0.end > session.start && $0.start < session.end }) {
+        // A session partly in the daily record adds what its own timeline
+        // shows and the record doesn't, worked out as Activity does
+        // (ActivityCoverage.uncoveredPart); one not in it at all gives its
+        // own rows, spanning the session.
+        let days = logs.filter { !$0.isEmpty }
+        let recorded = ActivityCoverage(intervals: days.lazy.flatMap(\.recordedIntervals))
+        for session in sessions {
+            if let missing = ActivityCoverage.uncoveredPart(of: session, recorded: recorded, days: days, calendar: calendar) {
+                for piece in missing {
+                    add(piece.start, piece.end, app: piece.appName, appID: piece.appID, site: piece.site, title: piece.title,
+                        url: piece.url, session: session, seconds: piece.seconds, kind: .session)
+                }
+                continue
+            }
             let details: [FocusActivity]
             if let activity = session.activity {
                 details = activity

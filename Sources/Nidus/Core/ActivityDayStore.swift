@@ -224,6 +224,8 @@ final class ActivityDayStore: @unchecked Sendable {
             case .clear:
                 writtenDays.removeAll()
                 for key in dayKeys() { try delete(key) }
+                // Days set aside as unreadable hold the same records.
+                for file in setAsideDays() { try FileManager.default.removeItem(at: file) }
             case .removeTitles:
                 try rewrite { $0.hasTitles ? $0.removeTitles() : () }
             case .prune(let before):
@@ -250,6 +252,15 @@ final class ActivityDayStore: @unchecked Sendable {
         }
         try save(log)
         writtenDays.insert(log.day)
+    }
+
+    /// `<day>.json.corrupt-<time>` files: days set aside by `setAside`.
+    private func setAsideDays() -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names.filter { name in
+            guard let range = name.range(of: ".json.corrupt-") else { return false }
+            return Self.isDayKey(String(name[..<range.lowerBound]))
+        }.sorted().map { directory.appendingPathComponent($0) }
     }
 
     /// Renames an unreadable day to `<day>.json.corrupt-<time>` beside it.

@@ -109,6 +109,30 @@ struct MenuBarStatusTests {
         #expect(open.text == "05:00")
         #expect(open.spoken == "05:00 focused")
     }
+
+    /// Review 2026-12-12: the flip clock's face is the same at 25:00 and
+    /// 24:01, but what VoiceOver says isn't, so the menu bar updates the
+    /// spoken value apart from the face; and a pause is said, not only dimmed.
+    @Test func theSpokenValueMovesWhenTheFaceDoesNot() {
+        let at2500 = FlipClockFace.make(remaining: 1500, elapsed: 0, breakRemaining: 0, onBreak: false, openEnded: false,
+                                        paused: false, block: nil)
+        let at2401 = FlipClockFace.make(remaining: 1441, elapsed: 59, breakRemaining: 0, onBreak: false, openEnded: false,
+                                        paused: false, block: nil)
+        #expect(at2500 == at2401)
+        let first = MenuBarStatus.make(clock: "25:00", onBreak: false, openEnded: false, remaining: 1500, block: nil)
+        let later = MenuBarStatus.make(clock: "24:01", onBreak: false, openEnded: false, remaining: 1441, block: nil)
+        #expect(first.spoken != later.spoken)
+    }
+
+    @Test func aPauseIsSpoken() {
+        let paused = MenuBarStatus.make(clock: "18:00", onBreak: false, openEnded: false, remaining: 18 * 60, block: nil, paused: true)
+        #expect(paused.spoken == "Paused, 18:00 left")
+        #expect(paused.text == "18:00")
+        let block = MenuBarStatus.make(clock: "18:00", onBreak: false, openEnded: false, remaining: 18 * 60, block: (2, 3), paused: true)
+        #expect(block.spoken == "Paused, Block 2 of 3, 18 minutes left")
+        let open = MenuBarStatus.make(clock: "05:00", onBreak: false, openEnded: true, remaining: 0, block: nil, paused: true)
+        #expect(open.spoken == "Paused, 05:00 focused")
+    }
 }
 
 @MainActor

@@ -220,6 +220,18 @@ struct ActivityCategorizer: Sendable {
         return Explanation(group: nil, step: .nothing, matched: nil)
     }
 
+    /// Where an app counts as a whole, as "Count as" on its row reads it:
+    /// its own override, then a group that lists it. No page is read, so a
+    /// choice on a browser's local pages (which a browser stretch with no
+    /// website meets first) is never taken for the browser's own.
+    func explain(app appID: String) -> Explanation {
+        if let hit = resolve(overrides.apps[appID]) { return Explanation(group: hit, step: .appOverride, matched: appID) }
+        if let group = groups.first(where: { $0.apps.contains(appID) }) {
+            return Explanation(group: group.id, step: .appList, matched: appID)
+        }
+        return Explanation(group: nil, step: .nothing, matched: nil)
+    }
+
     /// Whether time away under this label counts in a group that exists.
     func counts(awayLabel id: String) -> Bool {
         category(appID: ActivityAway.appPrefix + id, site: nil) != nil

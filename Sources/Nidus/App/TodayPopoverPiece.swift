@@ -25,7 +25,8 @@ struct TodayPopoverPiece: View {
             if let overview {
                 switch overview.state {
                 case .data:
-                    TodayContent(overview: overview, generation: generation, kind: $kind, model: model, counted: refresh)
+                    TodayContent(overview: overview, generation: generation, kind: kind, choose: { kind = $0 },
+                                 model: model, counted: refresh)
                         .equatable()
                 case .empty:
                     note("Nothing counted yet today.")
@@ -119,11 +120,12 @@ struct TodayPopoverPiece: View {
         }
     }
 
-    /// "5h 12m · 1h 40m in focus"; either part is left out when it is zero.
+    /// "5h 12m · 1h 40m in focus · 30m away"; any part is left out when it is zero.
     static func totals(_ overview: TodayOverview) -> String {
         var parts: [String] = []
         if overview.atMac > 0 { parts.append(ActivityDuration.string(overview.atMac)) }
         if overview.focused > 0 { parts.append(ActivityDuration.string(overview.focused) + " in focus") }
+        if overview.away > 0 { parts.append(ActivityDuration.string(overview.away) + " away") }
         return parts.joined(separator: " \u{00B7} ")
     }
 }
@@ -166,11 +168,14 @@ private struct TrailingIconLabelStyle: LabelStyle {
 }
 
 /// The ribbon and the top three. Equatable on `generation` and the chosen
-/// list, so the once-a-second redraws of the popover pass it by.
+/// list, so the once-a-second redraws of the popover pass it by. The list is
+/// a plain value here, so the comparison reads nothing isolated; the state
+/// behind it stays with the parent, which `choose` changes.
 private struct TodayContent: View, Equatable {
     let overview: TodayOverview
     let generation: Int
-    @Binding var kind: ActivityListKind
+    let kind: ActivityListKind
+    let choose: @MainActor (ActivityListKind) -> Void
     let model: NidusModel
     /// Rebuilds the overview after a row is counted as something else.
     let counted: () -> Void
@@ -186,7 +191,7 @@ private struct TodayContent: View, Equatable {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ActivityDayRibbon(ribbon: overview.ribbon, openSession: { model.openActivity(sessionID: $0) }, compact: true)
-            Picker("List", selection: $kind) {
+            Picker("List", selection: Binding(get: { kind }, set: { choose($0) })) {
                 ForEach(ActivityListKind.popoverKinds) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)

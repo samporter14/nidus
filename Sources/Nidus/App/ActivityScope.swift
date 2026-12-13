@@ -11,6 +11,13 @@ import AppKit
 import Foundation
 
 struct ActivityScope: Sendable {
+    /// Between a saved away entry's id and a piece's number, when a session
+    /// cut it in two (see `sessionOnlyIntervals`).
+    static let pieceMark = "#"
+    /// The saved entry an away id (perhaps a piece's) belongs to.
+    static func savedAwayID(_ id: String) -> String {
+        id.components(separatedBy: pieceMark).first ?? id
+    }
     var totals: ActivityTotals
     /// In time order. What the ribbon draws for a single day; empty when
     /// built without the timeline (`includeTimeline: false`).
@@ -29,6 +36,11 @@ struct ActivityScope: Sendable {
     /// in `stretches` or the ranked lists. Empty for a view cut to focus
     /// sessions or a project, since away time is neither.
     private(set) var awayEntries: [AwayEntry] = []
+    /// Time that only a session's own record covers (a session with no daily
+    /// record, or the part of one the daily record missed), in time order.
+    /// Labelled time away never counts over it: the ribbon draws it, so the
+    /// gap picker and a new label must avoid it too.
+    private(set) var sessionOnlyIntervals: [DateInterval] = []
 
     /// `narrowed`: only time inside these sessions (and `live`, the session
     /// running now) counts, cut to their start and end. `includeTimeline:
@@ -48,6 +60,7 @@ struct ActivityScope: Sendable {
         var kept: [FocusActivitySegment] = []
         var exact: [FocusActivitySegment] = []
         var unsegmented: [(day: Date, row: FocusActivity)] = []
+        var sessionOnly: [DateInterval] = []
         for log in days {
             let day = Self.date(of: log.day, calendar: calendar)
             if narrowed {
@@ -62,9 +75,6 @@ struct ActivityScope: Sendable {
                 awayEntries += log.awayEntries
                 rows += log.totals.map { (day, $0) }
                 if log.truncated { unsegmented += log.totals.map { (day, $0) } } else { exact += log.stretches }
-                if let categorizer {
-                    exact += log.awayEntries.filter { categorizer.counts(awayLabel: $0.labelID) }.map(ActivityAway.stretch(for:))
-                }
             }
         }
         let recorded = sessions.isEmpty ? nil : ActivityCoverage(intervals: days.lazy.flatMap(\.recordedIntervals))
@@ -78,6 +88,7 @@ struct ActivityScope: Sendable {
                       !days.contains(where: { !$0.knowsCoverage && Self.day($0.day, calendar: calendar, touches: range) }) else { continue }
                 // The two clocks disagree by moments at each edge; that isn't missing time.
                 let missing = recorded.uncovered(segments).filter { $0.seconds >= ActivityRecorder.shortestStretch }
+                sessionOnly += missing.map { DateInterval(start: $0.start, end: $0.end) }
                 kept += missing
                 exact += missing
                 rows += missing.map { segment in
@@ -88,6 +99,15 @@ struct ActivityScope: Sendable {
                 continue
             }
             let day = calendar.startOfDay(for: session.start)
+            if !days.isEmpty {
+                // Its own record speaks for this time; without a timeline,
+                // all of it from start to end.
+                if let segments = session.activitySegments, !segments.isEmpty {
+                    sessionOnly += segments.map { DateInterval(start: $0.start, end: $0.end) }
+                } else {
+                    sessionOnly.append(range)
+                }
+            }
             let own = ActivityTotals.rows(of: session).map { (day, $0) }
             rows += own
             kept += session.activitySegments ?? []
@@ -96,6 +116,26 @@ struct ActivityScope: Sendable {
             } else {
                 unsegmented += own
             }
+        }
+        // Labelled time away never counts over time a session's record
+        // covers: a label saved before this check, or one around a session
+        // that was recorded later, is cut where they meet.
+        sessionOnlyIntervals = sessionOnly.sorted { $0.start < $1.start }
+        if !sessionOnly.isEmpty {
+            awayEntries = awayEntries.flatMap { entry -> [AwayEntry] in
+                ActivityAway.pieces(of: entry.interval, avoiding: sessionOnly).enumerated().map { index, piece in
+                    var kept = entry
+                    // A second piece needs an id of its own to be drawn; the
+                    // part before the mark is still the saved entry's.
+                    if index > 0 { kept.id = entry.id + ActivityScope.pieceMark + "\(index)" }
+                    kept.start = piece.start
+                    kept.end = piece.end
+                    return kept
+                }
+            }
+        }
+        if let categorizer {
+            exact += awayEntries.filter { categorizer.counts(awayLabel: $0.labelID) }.map(ActivityAway.stretch(for:))
         }
         categoryStretches = exact.sorted { $0.start < $1.start }
         awayEntries.sort { $0.start < $1.start }

@@ -71,11 +71,18 @@ struct EndOfDaySummary: Equatable, Sendable {
 
     /// Recorded time plus every labelled stretch away.
     var total: TimeInterval
-    /// Time counted as Work, including away time labelled as Work.
+    /// Time counted as Work, including away time labelled as Work: every
+    /// group whose role is Work (the Work group and any category set to
+    /// Work), as the Today widget counts it.
     var work: TimeInterval
-    /// Work's daily target, nil when it has none.
+    /// Work's daily target, nil when it has none. The target belongs to the
+    /// Work group alone.
     var workTarget: TimeInterval?
-    /// The longest unbroken run of recorded Work, nil when there was none.
+    /// Time in the Work group alone, which is what its target is measured
+    /// against. nil reads as `work` (no other category is set to Work).
+    var workGroup: TimeInterval? = nil
+    /// The longest unbroken run of recorded Work (any group whose role is
+    /// Work), nil when there was none.
     var longestWork: Stretch?
     /// Labelled time away, longest first.
     var away: [AwayTotal]
@@ -133,20 +140,25 @@ enum EndOfDay {
     static func summary(log: ActivityDayLog, categorizer: ActivityCategorizer, sessions: [SessionEntry],
                         now: Date, calendar: Calendar) -> EndOfDaySummary {
         let counted = log.countedStretches(by: categorizer)
-        let work = categorizer.totals(of: counted).first { $0.id == ActivityCategorizer.workID }?.seconds ?? 0
+        let totals = categorizer.totals(of: counted)
+        // Work is every group whose role is Work, as the widget counts it.
+        let work = totals.filter { categorizer.role(forGroup: $0.id) == .work }.reduce(0) { $0 + $1.seconds }
+        let workGroup = totals.first { $0.id == ActivityCategorizer.workID }?.seconds ?? 0
         let target = categorizer.targets.first { $0.id == ActivityCategorizer.workID }?.target
         let today = sessions.filter { calendar.isDate($0.start, inSameDayAs: now) }
         return EndOfDaySummary(
             total: log.seconds + log.awaySeconds,
             work: work,
             workTarget: target,
+            workGroup: target != nil && workGroup != work ? workGroup : nil,
             longestWork: longestWork(in: log.stretches, categorizer: categorizer),
             away: ActivityAway.summary(log.awayEntries).map { .init(name: $0.name, seconds: $0.seconds) },
             focusSessions: today.count,
             focusSeconds: today.reduce(0) { $0 + max(0, $1.focused) })
     }
 
-    /// The longest run of recorded Work. Two Work stretches belong to one
+    /// The longest run of recorded Work: time in any group whose role is
+    /// Work. Two Work stretches belong to one
     /// run when what lies between them (a gap, or time in anything else) is
     /// `joinGap` or less. Away time is never in `stretches`, so it is never
     /// part of a run and a long one breaks it.
@@ -156,8 +168,8 @@ enum EndOfDay {
             let project = ActivityOverrides.project(appID: stretch.appID, title: stretch.title)
             let key = stretch.appID + "\u{1}" + (stretch.url ?? stretch.site ?? "") + "\u{1}" + (project ?? "")
             if let known = judged[key] { return known }
-            let isWork = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url,
-                                              title: project) == ActivityCategorizer.workID
+            let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: project)
+            let isWork = categorizer.role(forGroup: group) == .work
             judged[key] = isWork
             return isWork
         }.sorted { $0.start < $1.start }

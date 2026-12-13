@@ -14,7 +14,7 @@ import os
 /// it without deadlocking. The caller must not call `flush` from `perform`.
 final class HistoryFileWriter: @unchecked Sendable {
     enum Mutation: Sendable {
-        case write([SessionEntry])
+        case write([SessionEntry], thenRemove: [URL] = [])
         case remove
     }
 
@@ -44,10 +44,12 @@ final class HistoryFileWriter: @unchecked Sendable {
         perform = { mutation in
             do {
                 switch mutation {
-                case .write(let sessions):
+                case .write(let sessions, let joined):
                     let data = try FocusHistory.encode(sessions)
                     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try data.write(to: url, options: .atomic)
+                    // Sessions kept aside are let go only once they are in the file.
+                    for file in joined { try? FileManager.default.removeItem(at: file) }
                 case .remove:
                     do { try FileManager.default.removeItem(at: url) }
                     catch CocoaError.fileNoSuchFile { }

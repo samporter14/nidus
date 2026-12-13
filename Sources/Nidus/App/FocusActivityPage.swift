@@ -125,17 +125,25 @@ struct FocusActivityPage: View {
     var body: some View {
         let rangeSessions = displayedSessions
         let scope = displayedScope
-        let isEmpty = rangeSessions.isEmpty && !scope.hasStretches && scope.totals.observed == 0
+        let shape = ActivityPageShape(sessions: rangeSessions.count, hasStretches: scope.hasStretches,
+                                      observed: scope.totals.observed, away: scope.awayEntries.count)
         return ScrollViewReader { proxy in
             NidusSettingsPage(jumpPage: SettingsTab.activity.pageID) {
                 hero
                 filters(scope)
-                if isEmpty {
+                // The day's highlight stands on its own, Mac time or none.
+                if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
+                    ActivityDayHighlight(text: highlight)
+                }
+                switch shape {
+                case .empty:
                     emptyState
-                } else {
-                    if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
-                        ActivityDayHighlight(text: highlight)
-                    }
+                case .awayOnly:
+                    // No Mac time, only labelled time away: the day with its
+                    // labels, which the ribbon lets you change, and their totals.
+                    if period == .today { dayRibbon(scope, sessions: rangeSessions) }
+                    awayList(scope)
+                case .full:
                     overview(scope, sessions: rangeSessions)
                     if period == .today {
                         dayRibbon(scope, sessions: rangeSessions)
@@ -160,7 +168,7 @@ struct FocusActivityPage: View {
                     .id(ActivitySettingsAnchor.tracking)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if !isEmpty {
+                if shape == .full {
                     ActivitySectionBar(sections: ActivitySection.shown(for: period), tracker: tracker) { jump(to: $0, using: proxy) }
                 }
             }
@@ -464,15 +472,18 @@ struct FocusActivityPage: View {
         let day = log.day
         // Never later than now, and never beyond what the ribbon shows.
         let bounds = DateInterval(start: ribbon.span.start, end: max(ribbon.span.start, min(ribbon.span.end, effectiveNow)))
+        // The ribbon draws sessions' own records too: the same time is taken
+        // for the gap offered and for the label saved.
+        let sessionOnly = displayedScope.sessionOnlyIntervals
         return ActivityAwayActions(
             labels: model.awayLabels,
-            gapAt: { log.unlabelledGap(at: $0, within: bounds) },
+            gapAt: { log.unlabelledGap(at: $0, within: bounds, alsoTaken: sessionOnly) },
             label: { interval, label in
-                recorder.labelAway(interval, with: label)
+                recorder.labelAway(interval, with: label, alsoTaken: sessionOnly)
                 awayEdits += 1
             },
             remove: { id in
-                recorder.removeAway(id: id, day: day)
+                recorder.removeAway(id: ActivityScope.savedAwayID(id), day: day)
                 awayEdits += 1
             })
     }
@@ -595,7 +606,7 @@ struct FocusActivityPage: View {
                                                       overrides: model.activityOverrides, awayLabels: model.awayLabels),
                                      dayVersion: model.controller?.activityDayVersion ?? 0,
                                      start: interval.start, end: interval.end, shownStart: requestedInterval.start,
-                                     weekEnd: weekEnd)
+                                     weekEnd: weekEnd, edits: model.controller?.activityRecorder.pastDayEdits ?? [:])
     }
 
     private var chartsIgnoreFilters: Bool {
@@ -734,7 +745,8 @@ struct FocusActivityPage: View {
         let categorizer = ActivityCategorizer(categories: request.signature.categories, work: request.signature.work,
                                               overrides: request.signature.overrides, awayLabels: request.signature.awayLabels)
         let digest = await digestCache.digest(grid: grid, week: week, chains: shownDays, today: today, live: written?.hiding(excluded),
-                                              signature: request.signature, categorizer: categorizer, calendar: calendar) { missing in
+                                              signature: request.signature, edits: request.edits, categorizer: categorizer,
+                                              calendar: calendar) { missing in
             await recorder.store.load(days: missing).map { $0.hiding(excluded) }
         }
         guard !Task.isCancelled else { return }
@@ -1124,6 +1136,26 @@ struct ActivitySummary: Sendable {
         uncategorized = ActivityUncategorized.items(stretches: scope.categoryStretches, rows: scope.categoryRows.map(\.row),
                                                     using: categorizer, overrides: key.overrides)
         filtered = filter.map { scope.totals(in: $0, using: categorizer, calendar: calendar) }
+    }
+}
+
+/// What the Activity page shows for a range.
+enum ActivityPageShape: Equatable {
+    /// Nothing at all: the empty card.
+    case empty
+    /// No time at the Mac and no session, but labelled time away: the day's
+    /// ribbon (where a label is changed or removed) and the labels' totals,
+    /// without charts of Mac time that would all read zero.
+    case awayOnly
+    /// Everything.
+    case full
+
+    init(sessions: Int, hasStretches: Bool, observed: TimeInterval, away: Int) {
+        if sessions > 0 || hasStretches || observed > 0 {
+            self = .full
+        } else {
+            self = away > 0 ? .awayOnly : .empty
+        }
     }
 }
 

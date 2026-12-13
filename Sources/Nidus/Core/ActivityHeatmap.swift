@@ -172,6 +172,9 @@ struct ActivityDigestRequest: Equatable, Sendable {
     let shownStart: Date
     /// The last day of the week view.
     let weekEnd: Date
+    /// Earlier days changed by hand, and how often (ActivityRecorder.pastDayEdits):
+    /// a day whose count moved is read again.
+    var edits: [String: Int] = [:]
 }
 
 /// Everything the page draws from one day's file.
@@ -222,18 +225,27 @@ struct ActivityDayDigest: Equatable, Sendable {
 actor ActivityDigestCache {
     private var signature: ActivityDigestSignature?
     private var days: [String: ActivityDayDigest] = [:]
+    /// The edit count each kept day was read at (`edits` in `digest`).
+    private var readAt: [String: Int] = [:]
 
     /// `grid`, `week` and `chains` are the day keys each view covers. `today` is still
     /// being written, so it's never kept: `live` is its latest, and it's
     /// added afresh each time. The rest are loaded only when not already
-    /// known; a day with no file is remembered as empty.
+    /// known; a day with no file is remembered as empty. `edits` counts the
+    /// changes made by hand to earlier days (time away labelled on a past
+    /// day): a kept day whose count moved is read again, so the week, trends
+    /// and drift take the correction.
     func digest(grid: [String], week: [String], chains: [String] = [], today: String, live: ActivityDayLog?, signature: ActivityDigestSignature,
-                categorizer: ActivityCategorizer, calendar: Calendar,
+                edits: [String: Int] = [:], categorizer: ActivityCategorizer, calendar: Calendar,
                 load: @Sendable ([String]) async -> [ActivityDayLog]) async -> ActivityDayDigest {
         if signature != self.signature {
             self.signature = signature
             days.removeAll()
+            readAt.removeAll()
             pastHour = nil
+        }
+        for (key, count) in edits where days[key] != nil && readAt[key, default: 0] != count {
+            days[key] = nil
         }
         let gridDays = Set(grid)
         let driftDays = Set(chains)
@@ -244,7 +256,10 @@ actor ActivityDigestCache {
         if !missing.isEmpty {
             let logs = await load(missing)
             guard signature == self.signature else { return ActivityDayDigest() }
-            for key in missing { days[key] = ActivityDayDigest() }
+            for key in missing {
+                days[key] = ActivityDayDigest()
+                readAt[key] = edits[key] ?? 0
+            }
             for log in logs where log.day != today {
                 days[log.day] = ActivityDayDigest(stretches: log.stretches, away: log.awayEntries, categorizer: categorizer, calendar: calendar,
                                                   truncated: log.truncated)
@@ -272,6 +287,7 @@ actor ActivityDigestCache {
         if signature != self.signature {
             self.signature = signature
             self.days.removeAll()
+            readAt.removeAll()
             pastHour = nil
         }
         if let pastHour, pastHour.slot == slot, pastHour.days == days { return pastHour.detail }

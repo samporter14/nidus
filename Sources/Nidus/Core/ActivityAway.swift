@@ -264,10 +264,13 @@ extension ActivityDayLog {
     /// labelled entries) either side of it, inside `bounds`. nil when the
     /// moment is in recorded or labelled time, or the gap is shorter than
     /// `minimum`.
+    /// `alsoTaken`: time recorded elsewhere that the ribbon draws, such as a
+    /// session's own record where this file has none.
     func unlabelledGap(at date: Date, within bounds: DateInterval,
-                       minimum: TimeInterval = ActivityAway.laterMinimum) -> DateInterval? {
+                       minimum: TimeInterval = ActivityAway.laterMinimum,
+                       alsoTaken: [DateInterval] = []) -> DateInterval? {
         guard bounds.contains(date) else { return nil }
-        let taken = recordedIntervals + awayEntries.map(\.interval)
+        let taken = recordedIntervals + awayEntries.map(\.interval) + alsoTaken
         guard !taken.contains(where: { $0.start <= date && date < $0.end }) else { return nil }
         let start = taken.map(\.end).filter { $0 <= date }.max().map { max($0, bounds.start) } ?? bounds.start
         let end = taken.map(\.start).filter { $0 > date }.min().map { min($0, bounds.end) } ?? bounds.end

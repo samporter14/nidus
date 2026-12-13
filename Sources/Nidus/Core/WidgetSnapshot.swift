@@ -164,6 +164,19 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     var endDate: Date? { endsAt.map(Date.init(timeIntervalSince1970:)) }
 
+    /// The snapshot as of `date`: a timed session or break whose end has
+    /// passed reads as idle. Nidus rewrites the file when one ends, but after
+    /// an unexpected exit it can't, and a widget that first reads the file
+    /// past the end would otherwise keep the old state with no later entry
+    /// to move it on.
+    func current(at date: Date) -> WidgetSnapshot {
+        guard state == .focusing || state == .onBreak, let end = endDate, end <= date else { return self }
+        var idle = self
+        idle.state = .idle
+        idle.endsAt = nil
+        return idle
+    }
+
     /// `today`, if it's about the day of `date`: yesterday's numbers are never
     /// shown as today's.
     func today(at date: Date, calendar: Calendar = .current) -> WidgetToday? {
