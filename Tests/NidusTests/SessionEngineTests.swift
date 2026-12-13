@@ -394,7 +394,7 @@ struct OpenEndedRelaunchTests {
 /// relaunch never carries the session past it. An ordinary length still
 /// waits out a pause (SleepTests).
 @MainActor
-struct FixedEndTests {
+struct FixedEndSessionTests {
     private func meeting(_ minutes: Double = 30) -> SessionPlan {
         var plan = plan(minutes)
         plan.fixedEnd = true
