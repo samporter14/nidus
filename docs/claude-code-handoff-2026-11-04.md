@@ -6,11 +6,11 @@ Sam asked to finish all six improvements from the November 4 review, plus the re
 
 | Item | Value |
 | --- | --- |
-| Working checkout | `/Users/posamuel/Downloads/nidus-polish-2026-11-04` |
+| Working checkout | `~/Downloads/nidus-polish-2026-11-04` |
 | Branch | `codex/performance-qol-polish` |
 | Reviewed base | `95f311f` — Nidus 0.5.0 |
 | Implementation commit | `526d9ea79cb3470cd0873720a098849ca1f7f58c` — Reduce repeated work and polish session composition and feedback |
-| Primary checkout | `/Users/posamuel/Documents/Default Project/nidus` |
+| Primary checkout | `~/Documents/Default Project/nidus` |
 | Primary checkout baseline verified | Clean `main` at `95f311f`; recheck before integration |
 | Recovery checkout's `origin` | The primary checkout's local path, not GitHub |
 | Full test suite | **Passed: 1,231 tests in 186 suites, 6.096 seconds, exit 0** |
@@ -106,18 +106,18 @@ First read the final commit field above and inspect both checkouts. Preserve any
 Fetch the committed branch into the primary repository:
 
 ```sh
-git -C '/Users/posamuel/Documents/Default Project/nidus' status --short
-git -C '/Users/posamuel/Documents/Default Project/nidus' log -5 --oneline
-git -C '/Users/posamuel/Downloads/nidus-polish-2026-11-04' status --short
-git -C '/Users/posamuel/Documents/Default Project/nidus' fetch '/Users/posamuel/Downloads/nidus-polish-2026-11-04' codex/performance-qol-polish
-NIDUS_POLISH_COMMIT="$(git -C '/Users/posamuel/Documents/Default Project/nidus' rev-parse FETCH_HEAD)"
+git -C '~/Documents/Default Project/nidus' status --short
+git -C '~/Documents/Default Project/nidus' log -5 --oneline
+git -C '~/Downloads/nidus-polish-2026-11-04' status --short
+git -C '~/Documents/Default Project/nidus' fetch '~/Downloads/nidus-polish-2026-11-04' codex/performance-qol-polish
+NIDUS_POLISH_COMMIT="$(git -C '~/Documents/Default Project/nidus' rev-parse FETCH_HEAD)"
 ```
 
 Create an integration worktree from the primary checkout's current committed `HEAD` so the primary working directory and any uncommitted edits stay intact. The branch/path below are proposed names; if either already exists, inspect and reuse the appropriate worktree or choose a new name, never overwrite it.
 
 ```sh
-git -C '/Users/posamuel/Documents/Default Project/nidus' worktree add -b integrate/nidus-polish-2026-11-04 '/Users/posamuel/Downloads/nidus-polish-integration-2026-11-04' HEAD
-git -C '/Users/posamuel/Downloads/nidus-polish-integration-2026-11-04' merge --no-ff "$NIDUS_POLISH_COMMIT"
+git -C '~/Documents/Default Project/nidus' worktree add -b integrate/nidus-polish-2026-11-04 '~/Downloads/nidus-polish-integration-2026-11-04' HEAD
+git -C '~/Downloads/nidus-polish-integration-2026-11-04' merge --no-ff "$NIDUS_POLISH_COMMIT"
 ```
 
 Run those blocks in the same shell. Before merging, inspect the fetched history and confirm it includes the implementation commit recorded above; the branch tip may be a later documentation-only commit containing this handoff. Fetching from the recovery checkout does not create a local branch automatically; the resolved commit makes the integration target explicit.

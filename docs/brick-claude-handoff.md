@@ -6,7 +6,7 @@
 
 ## Current state
 
-Authoritative checkout: `/Users/posamuel/Documents/Default Project/nidus`. Changes are uncommitted. Continue here; do not restart implementation. Starting commit was `ff24f96`. Preserve the user's sample-goal edits in NidusModel.swift and StatsRenders.swift and the droplet-cleanup work/handoff.
+Authoritative checkout: `~/Documents/Default Project/nidus`. Changes are uncommitted. Continue here; do not restart implementation. Starting commit was `ff24f96`. Preserve the user's sample-goal edits in NidusModel.swift and StatsRenders.swift and the droplet-cleanup work/handoff.
 
 The user wants Nidus to **offer choosing a session when the phone is bricked**, with no automatic session start or end. They explicitly corrected the earlier fixed “Phone focus” flow: Brick must open the normal editor so they choose their goal, setup and duration. Do not reinstate a mapped setup or direct-start Brick button. They prefer Sol and Luna subagents and agent-operated setup, with only unavoidable phone/Apple confirmation steps left to them. Their normal phone flow is **open Brick, scan the physical device, then leave the app**. They want minimal iCloud use; do not enable unrelated services or Desktop & Documents sync.
 
@@ -28,7 +28,7 @@ The signed wrapper:
 - Uses the **same** `nidus-brick.json` in iCloud Drive → Shortcuts; adds no separate state file or cloud service. Explicit `WFShowFilePicker: false`, `WFFileStorageService: iCloud Drive`, fixed path, overwrite true. A missing original file aborts before writing.
 - The extra `brickState` field is a shortcut deduplication marker; Nidus's Codable receiver ignores extra keys. A manual Request Mac Focus run omits that marker, so the next state check can send an initial observation again.
 
-Artifacts: `/Users/posamuel/Downloads/nidus-brick-auto-2026-10-19/`
+Artifacts: `~/Downloads/nidus-brick-auto-2026-10-19/`
 
 - `Sync Brick with Nidus.shortcut` — signed package; SHA-256 `88820059356e9a3d2b478de4c16344269486ba8a32271bcb4c7ae8f18bda97e9`.
 - `build_sync_shortcut.py`, unsigned source, `validate_sync_shortcut.py`, `simulate_sync_shortcut.py`.
@@ -62,7 +62,7 @@ Latest source changes for this follow-up:
 
 ## Validation and installed build
 
-Latest choice-first fix evidence: `/Users/posamuel/Downloads/nidus-brick-choose-2026-10-19/`. Earlier automatic shortcut and phone-flow evidence remains under `nidus-brick-auto-2026-10-19/`.
+Latest choice-first fix evidence: `~/Downloads/nidus-brick-choose-2026-10-19/`. Earlier automatic shortcut and phone-flow evidence remains under `nidus-brick-auto-2026-10-19/`.
 
 - **45 focused tests in 4 suites passed** for the choice-first correction, `nidus-brick-choose-2026-10-19/focused-tests.log`, covering Brick and saved setup behavior. New tests verify the composer callback needs no saved setup and cannot run for disabled, busy, or expired offers. The prior automatic-state implementation passed 44 tests in the earlier artifact directory. The earlier full **953 tests/139 suites** passed before this follow-up; do not claim a new full suite run.
 - Release build passed with **two workers**; `release-build.log`. Existing signing certificate used; six App Intents metadata entries included.

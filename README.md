@@ -376,13 +376,16 @@ apply. For Nidus Today that file holds times and totals, never an app or site.
 | Link | Does |
 | --- | --- |
 | `nidus://start` | Starts a session with the popover's choices |
-| `nidus://start?goal=Write&minutes=45&categories=social,video` | Starts one with these. Also `mode=allow`, `strict=1`, and `preset=Deep%20work` for a setup |
+| `nidus://start?goal=Write&minutes=45&categories=social,video` | Starts one with these. Also `preset=Deep%20work` for a setup |
 | `nidus://toggle` | Ends a session, or starts the last one again |
 | `nidus://end` | Ends a session |
 | `nidus://popover` | Opens the popover |
 
-A strict session can't be ended by a link or a shortcut, only from the menu
-bar, behind its phrase. Right-click a setup in the popover and choose Copy
+Any web page can open a link too, so a link only ever blocks: it never
+opens documents, pages or apps, runs Shortcuts, or asks for strict mode or an
+allow list itself (a setup that has them keeps them). Shortcuts actions and
+the assistant command can do all of that. A strict session can't be ended by
+a link or a shortcut, only from the menu bar, behind its phrase. Right-click a setup in the popover and choose Copy
 Launch Link for a link that starts just that setup.
 
 **Launchers and assistants.** Raycast Quicklinks are ready to import from

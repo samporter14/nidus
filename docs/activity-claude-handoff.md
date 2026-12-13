@@ -1,8 +1,8 @@
 # NIDUS Activity — Claude Code handoff
 
 Updated October 19, 2026. Authoritative checkouts:
-- Nidus: `/Users/posamuel/Documents/Default Project/nidus`
-- Capsid: `/Users/posamuel/Documents/Default Project/bench`
+- Nidus: `~/Documents/Default Project/nidus`
+- Capsid: `~/Documents/Default Project/bench`
 
 ## Activity V2: installed; further live testing stopped at user request
 
@@ -27,7 +27,7 @@ Installed and opened:
 
 ### Validation and evidence
 
-Evidence directory: `/Users/posamuel/Downloads/nidus-activity-v2-2026-10-19/`.
+Evidence directory: `~/Downloads/nidus-activity-v2-2026-10-19/`.
 
 - **Nidus: 985 tests / 143 suites passed**, two workers and serial execution (`tests.log`). Focused Activity tests: 16/16 (`activity-focused.log`). One earlier full run missed an unrelated ResumeNote 400 ms async callback; the final serial full run passed. Do not hide that intermittent failure.
 - **Capsid: 1,376 tests / 176 suites passed** (`capsid-tests.log`), plus successful signed release (`capsid-build.log`).
@@ -56,7 +56,7 @@ Neutral Science project: `Nidus E2E Science` / `proj_7390cda2926f`; task `Nidus 
 The following is preserved historical evidence. Its installed-version, cleanup and next-step descriptions are superseded by the V2 status above.
 
 
-Updated October 19, 2026. Authoritative checkout: `/Users/posamuel/Documents/Default Project/nidus`.
+Updated October 19, 2026. Authoritative checkout: `~/Documents/Default Project/nidus`.
 
 ## Delivered and installed
 
@@ -64,8 +64,8 @@ User authorized Activity V1 with beautiful charts, optional document names, inst
 
 - Installed `/Applications/Nidus.app`, version **0.4.0**, build **10**, opened and verified the new Activity tab with native UI automation.
 - Executable SHA-256: `01d26b849871f2e1a9b68cae71117b8bd998deadc7a50685d4d268b59275e704`.
-- Installed bundle signature verified; every file matched the release build manifest. Backup: `/Users/posamuel/Downloads/nidus-activity-2026-10-19/installation-eb4dc777/Nidus-before-activity.app`.
-- Installation verification: `/Users/posamuel/Downloads/nidus-activity-2026-10-19/installation-eb4dc777/verification.json`.
+- Installed bundle signature verified; every file matched the release build manifest. Backup: `~/Downloads/nidus-activity-2026-10-19/installation-eb4dc777/Nidus-before-activity.app`.
+- Installation verification: `~/Downloads/nidus-activity-2026-10-19/installation-eb4dc777/verification.json`.
 - Activity and document-name preferences were enabled for this user as requested. Live UI confirmed both switches on and history enabled. New default installs keep both off.
 - **Access approved and verified on October 19:** the user explicitly authorized window-title Accessibility and browser Automation access. Enabled the Nidus switch in macOS Device Control and Data Access; the installed Activity UI now confirms ‘Window-title access is allowed’. Both Safari and Google Chrome returned ‘ready for website recognition during your next session’. This confirms permission readiness, not an end-to-end document-timing session.
 - No demo data was added to real history. Real controlled tests now exist in history (details below); Word/Google Docs attribution is verified, and the actual Claude Science workflow has a documented support gap. Tracking appears after a recorded session ends (minimum history duration is one minute).
@@ -96,19 +96,19 @@ The existing Sign in button successfully entered the workspace without new crede
 
 ### Evidence and cleanup
 
-- Authoritative local results: `/Users/posamuel/Downloads/nidus-activity-2026-10-19/e2e/final-e2e-results.json`, including the full isolated session entry, verdicts, and cleanup checks.
+- Authoritative local results: `~/Downloads/nidus-activity-2026-10-19/e2e/final-e2e-results.json`, including the full isolated session entry, verdicts, and cleanup checks.
 - Intermediate `verified-word-alpha.json`, `verified-word-beta.json`, `verified-google-alpha.json`, `verified-google-beta.json`, and `verified-science.json` are checkpoint evidence. Native Activity title rankings and the exact session recap visibly showed all four Word/Docs titles.
 - Nidus is confirmed **idle** (`focus.json` says `focusing: false`). Temporary **Nidus E2E Test** blocking category was removed; the original five categories remain. Tracking/name settings remain enabled. The Activity recap is open for review.
-- Local Word Alpha/Beta documents remain in `/Users/posamuel/Downloads/nidus-activity-2026-10-19/`. Two private blank Google Docs and the neutral Science test project/conversation remain for inspection. No existing document contents were edited.
+- Local Word Alpha/Beta documents remain in `~/Downloads/nidus-activity-2026-10-19/`. Two private blank Google Docs and the neutral Science test project/conversation remain for inspection. No existing document contents were edited.
 - Two earlier interrupted/control-only test sessions remain clearly named in history: `EAB8B23E-BE38-4C60-9A2E-65CD70D44BB8` and `3830852B-671B-4123-B442-86A011311B0A`. Their evidence is `foreground-control-attempt.json` and `interrupted-foreground-test.json`. They are not document-attribution proof and contribute to today's test totals.
 - No application code, permissions, installed binary, Brick integration, or Capsid integration changed during this testing task. No rebuild or new install was necessary. Tests run on installed build 10.
 
 ## Validation
 
-- **973 tests in 142 suites passed**, full suite with two build workers and serial test execution: `/Users/posamuel/Downloads/nidus-activity-2026-10-19/full-tests.log`.
+- **973 tests in 142 suites passed**, full suite with two build workers and serial test execution: `~/Downloads/nidus-activity-2026-10-19/full-tests.log`.
 - The final visual-only follow-up added a recap composition strip, adjusted chart scale wording, and used a serif recap heading. The final release build passed after that polish; core behavior is the same as the full-suite run.
-- Final signed release build: `/Users/posamuel/Downloads/nidus-activity-2026-10-19/release-build.log`, two workers, existing Solanum Code Signing identity, six App Intents extracted.
-- Ten isolated final previews (light/dark empty, weekly, monthly, recap, and full window): `/Users/posamuel/Downloads/nidus-activity-2026-10-19/previews/`. Weekly/light, monthly/dark, and recap/light inspected; no clipping in visible content. They are fictional previews, not live history or live collection proof.
+- Final signed release build: `~/Downloads/nidus-activity-2026-10-19/release-build.log`, two workers, existing Solanum Code Signing identity, six App Intents extracted.
+- Ten isolated final previews (light/dark empty, weekly, monthly, recap, and full window): `~/Downloads/nidus-activity-2026-10-19/previews/`. Weekly/light, monthly/dark, and recap/light inspected; no clipping in visible content. They are fictional previews, not live history or live collection proof.
 - Live installed UI verified Activity navigation, enabled tracking/name switches, empty state, and permission controls. `focus.json` remained idle; no real session was started during installation.
 - Initial compilation caught two integration type/return issues, corrected before passing builds. Initial full run also caught old toolbar expectations, an impossible foreground-time fixture, and the old blanket AX ban; tests now retain keyboard/content bans and narrowly permit opt-in title access in the three intended files.
 
@@ -134,7 +134,7 @@ Probes run on a utility queue at most once every four seconds per active foregro
 
 ## Capsid interoperability
 
-Installed Capsid 0.7.2 has bundle ID `local.sam.bench`; its repository is `/Users/posamuel/Documents/Default Project/bench`. Nidus can already open it through the generic Apps to open chooser and can include or exclude it in app activity. Capsid should remain app-only in detailed tracking: its main window has the fixed hidden title `Claude Science`, and other windows can be generic Preview/Results or browser pages. Treating that Accessibility title as a Capsid document would mislabel the record.
+Installed Capsid 0.7.2 has bundle ID `local.sam.bench`; its repository is `~/Documents/Default Project/bench`. Nidus can already open it through the generic Apps to open chooser and can include or exclude it in app activity. Capsid should remain app-only in detailed tracking: its main window has the fixed hidden title `Claude Science`, and other windows can be generic Preview/Results or browser pages. Treating that Accessibility title as a Capsid document would mislabel the record.
 
 Capsid already has a local Nidus integration. Nidus writes `~/Library/Application Support/Nidus/focus.json` and posts `local.sam.nidus.focus` through DistributedNotificationCenter when focus state changes. The file contains `version`, `focusing`, and optional Unix-time `until`; it contains no goal or activity. Capsid's `Lab/NidusFocus.swift` reads the file, verifies Nidus is running and `until` has not passed, and with its default-on hold setting delays Finished cards until focus ends. Questions and errors still appear; held finishes become a “While you focused” card, and “After My Focus Session” reminders return. No cloud sharing, Capsid modification, or new server is required for activity V1.
 

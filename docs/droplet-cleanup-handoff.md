@@ -6,7 +6,7 @@ The user authorized fixing the residual Droppy/droplet code identified in a read
 
 ## Checkout and existing work
 
-- Repository: `/Users/posamuel/Documents/Default Project/nidus`
+- Repository: `~/Documents/Default Project/nidus`
 - Branch: `main`
 - Starting HEAD: `5cfba075fa6d6264681dd9dc61f50e419f912104`
 - Changes remain uncommitted. No commit, push, or release publication was performed.
@@ -47,14 +47,14 @@ Automated tests and renders used the project's isolated mechanisms. After the us
 
 ## Artifacts and review
 
-Evidence directory: `/Users/posamuel/Downloads/nidus-droplet-cleanup-2026-10-19/`
+Evidence directory: `~/Downloads/nidus-droplet-cleanup-2026-10-19/`
 
 - `cleanup-only.patch`: implementation diff against the initial working tree, excluding the user's existing edits.
 - `pre-existing-edits.patch`: the user's edits as found before cleanup.
 - `before/`: the relevant source/test snapshots before cleanup.
 - `baseline-tests.log`, `cleanup-tests.log`, `build-app.log`.
 - `renders-before/`, `renders-after/`, render logs, and `visual-comparison.json`.
-- Built app: `/Users/posamuel/Documents/Default Project/nidus/build/Nidus.app`.
+- Built app: `~/Documents/Default Project/nidus/build/Nidus.app`.
 - `installation-verification.json`: installed bundle hash, process identity, signature and UI verification.
 - `Nidus-before-install.zip`: validated rollback archive of the previously installed app.
 
@@ -67,7 +67,7 @@ For follow-up work, inspect the cleanup-only patch and current diff first. The a
 The user explicitly requested installation and opening the updated app. Completed October 19, 2026 at 10:55 AM EDT.
 
 - Installed location: `/Applications/Nidus.app`, version **0.4.0**, build **9**.
-- Saved and archive-tested the previous installed bundle as `/Users/posamuel/Downloads/nidus-droplet-cleanup-2026-10-19/Nidus-before-install.zip`.
+- Saved and archive-tested the previous installed bundle as `~/Downloads/nidus-droplet-cleanup-2026-10-19/Nidus-before-install.zip`.
 - Asked the previous process to quit normally; it exited. No force termination was used.
 - Verified the staged and installed bundles match every file of the verified release build and pass strict code-signature validation.
 - Confirmed one running Nidus process from `/Applications/Nidus.app/Contents/MacOS/Nidus` (PID 87992 at verification).
