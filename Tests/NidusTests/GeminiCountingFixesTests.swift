@@ -99,4 +99,20 @@ import Testing
                                               now: date("2026-11-06T12:00:00Z"), calendar: utc)
         #expect(days == 2)
     }
+
+    // MARK: End of day counts time away (D2)
+
+    @Test func aDayMostlyAwayStillGetsItsEndOfDayCard() {
+        let now = date("2026-11-04T18:00:00Z") // a Wednesday
+        var log = ActivityDayLog(day: "2026-11-04")
+        let start = date("2026-11-04T09:00:00Z")
+        log.add(FocusActivitySegment(start: start, end: start.addingTimeInterval(600), appID: "id.Word", appName: "Word"))
+        log.away = [AwayEntry(start: start.addingTimeInterval(3600), end: start.addingTimeInterval(4 * 3600),
+                              labelID: "bench", labelName: "Bench")]
+        #expect(log.seconds < EndOfDay.minimumRecorded)
+        let recorded = EndOfDay.recordedSeconds(of: log)
+        #expect(recorded == 600 + 3 * 3600)
+        #expect(EndOfDay.isDue(now: now, settings: EndOfDaySettings(), lastShownDay: EndOfDayLedger(), recordedSeconds: recorded,
+                               sessionRunning: false, secondsSinceInput: 0, calendar: utc))
+    }
 }
