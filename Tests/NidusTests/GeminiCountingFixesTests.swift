@@ -164,4 +164,12 @@ import Testing
         let yesterday = DateInterval(start: date("2026-11-03T00:00:00Z"), duration: 86_400)
         #expect(ActivityFilterScope.liveFocused(start: start, elapsed: 1500, sessionProjectID: nil, filter: nil, in: yesterday) == 0)
     }
+
+    // MARK: The allowance card needs someone there (C7)
+
+    @Test func theAllowanceCardWaitsForSomeoneAtTheMac() {
+        #expect(AllowanceNudge.someoneIsThere(secondsSinceInput: 5, screenLocked: false))
+        #expect(!AllowanceNudge.someoneIsThere(secondsSinceInput: 5, screenLocked: true), "Behind the lock screen")
+        #expect(!AllowanceNudge.someoneIsThere(secondsSinceInput: EndOfDay.recentInput + 1, screenLocked: false), "Gone a while")
+    }
 }
