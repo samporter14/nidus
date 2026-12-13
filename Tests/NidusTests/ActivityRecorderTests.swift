@@ -565,6 +565,19 @@ struct ActivityRecorderTests {
         #expect(rig.recorder.detail(forApp: Rig.chrome.id, pid: Rig.chrome.pid) == nil, "Too old to describe the window")
     }
 
+    @Test func aSessionFallsBackOnTheOpenStretchOnceTheReadIsStale() {
+        let rig = Rig(settings: ActivityRecorderSettings(enabled: true, titles: true))
+        rig.start(Rig.chrome)
+        rig.host.answer(ActivityDetail(site: nil, title: "A paper", domain: "nature.com"))
+        rig.clock.advance(6)
+        #expect(rig.recorder.detail(forApp: Rig.chrome.id, pid: Rig.chrome.pid) == nil)
+        let open = rig.recorder.openStretchDetail(forApp: Rig.chrome.id, pid: Rig.chrome.pid)
+        #expect(open?.site == "nature.com")
+        #expect(open?.title == "A paper")
+        #expect(rig.recorder.openStretchDetail(forApp: Rig.chrome.id, pid: 999) == nil, "Another process says nothing")
+        #expect(rig.recorder.openStretchDetail(forApp: Rig.safari.id, pid: Rig.chrome.pid) == nil)
+    }
+
     // MARK: Taking things back
 
     @Test func turningOffDropsTheStretchInProgressAndAnyLateRead() {

@@ -266,6 +266,20 @@ final class ActivityRecorder {
         return lastDetail.detail
     }
 
+    /// What the stretch open now says about this app's window: the last read
+    /// the recorder took, kept until a read says otherwise. A running session
+    /// falls back on it once `detail(forApp:pid:)` has gone stale, since with
+    /// nobody typing the recorder reads only every `quietProbeInterval`, far
+    /// longer than a read stays fresh, and a session's record of silent
+    /// reading would otherwise lose its site and title. nil for another app
+    /// or process, a stretch still waiting for its first read, or one with
+    /// nothing to say.
+    func openStretchDetail(forApp id: String, pid: pid_t) -> ActivityDetail? {
+        guard let open, open.segment.appID == id, open.pid == pid, !open.awaitingFirstRead,
+              open.segment.site != nil || open.segment.title != nil else { return nil }
+        return ActivityDetail(site: open.segment.site, title: open.segment.title)
+    }
+
     // MARK: Lifecycle
 
     func start() {

@@ -670,7 +670,10 @@ final class FocusController: ObservableObject {
         }
         var detail: ActivityDetail?
         if sharedRead {
+            // A stale read falls back on the stretch the recorder has open on
+            // this same window, which is what the all-day record says now.
             detail = activityRecorder.detail(forApp: bundleID, pid: app.processIdentifier)
+                ?? activityRecorder.openStretchDetail(forApp: bundleID, pid: app.processIdentifier)
         } else if let cached = activityDetailApp, cached.id == bundleID, cached.pid == app.processIdentifier,
            let at = activityDetailAt, now.timeIntervalSince(at) < 5 {
             detail = activityDetail
