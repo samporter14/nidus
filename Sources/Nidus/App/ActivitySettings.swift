@@ -257,11 +257,18 @@ struct ActivityTrackingControls: View {
                     }
                     ForEach(model.activityExcludedApps.sorted(), id: \.self) { bundleID in
                         HStack {
-                            Text(appName(bundleID)).font(.callout)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(ActivityExclusion.listName(for: bundleID) { appName($0) }).font(.callout)
+                                if let caption = ActivityExclusion.caption(for: bundleID) {
+                                    Text(caption).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer()
                             Button("Remove") { model.activityExcludedApps.remove(bundleID) }
                         }
                     }
+                    Text("An app with no bundle identifier can be excluded from its row in Activity \u{2192} Apps.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 Divider()
                 HStack {

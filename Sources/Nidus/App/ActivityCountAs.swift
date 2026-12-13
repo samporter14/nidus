@@ -17,6 +17,8 @@ struct ActivityCountTarget: Equatable {
     var url: String?
     /// A coding project's name: it counts as itself, in any coding app.
     var project: String?
+    /// A row of the Apps list: the app itself can be excluded from Activity.
+    var isAppRow = false
 
     /// Apps count as themselves. A coding project counts as itself, apart
     /// from the app it was open in. A website counts as its site; one that is
@@ -27,6 +29,7 @@ struct ActivityCountTarget: Equatable {
         switch kind {
         case .apps:
             self.init(appID: rank.id, appName: rank.name, site: nil, url: nil)
+            isAppRow = true
         case .websites:
             self.init(appID: rank.sourceAppID, appName: rank.sourceAppName, site: rank.id, url: rank.url)
         case .documents:
@@ -156,12 +159,46 @@ struct ActivityCountAsMenu: View {
     }
 }
 
+/// "Exclude from Activity" for an app as it was recorded: by bundle
+/// identifier, or for an app with none, by its executable's name
+/// (`exec:python3.12`), which the app picker in Settings can't choose.
+enum ActivityExclusion {
+    /// The executable's name for an id made from one; nil for a bundle id.
+    static func executableName(_ id: String) -> String? {
+        guard id.hasPrefix(ActivityFrontApp.executablePrefix) else { return nil }
+        let name = String(id.dropFirst(ActivityFrontApp.executablePrefix.count))
+        return name.isEmpty ? nil : name
+    }
+
+    /// What excluding it covers, said under the button: nil for a bundled
+    /// app, which is only itself.
+    static func caption(for id: String) -> String? {
+        executableName(id).map { "Applies to every window of \($0), whichever program runs it" }
+    }
+
+    /// How the Settings list names it.
+    static func listName(for id: String, appName: (String) -> String) -> String {
+        executableName(id).map { "\($0) (executable)" } ?? appName(id)
+    }
+}
+
 extension View {
-    /// Adds "Count as" to a row's context menu; a row with nothing to move gets none.
+    /// Adds "Count as" to a row's context menu; a row with nothing to move gets
+    /// none. An Apps row also offers to exclude the app from Activity.
     @ViewBuilder
     func activityCountAs(model: NidusModel, target: ActivityCountTarget?, counted: @escaping () -> Void = {}) -> some View {
         if let target {
-            contextMenu { ActivityCountAsMenu(model: model, target: target, counted: counted) }
+            contextMenu {
+                ActivityCountAsMenu(model: model, target: target, counted: counted)
+                if target.isAppRow, let id = target.appID {
+                    Divider()
+                    Button("Exclude \(target.appName ?? id) from Activity") {
+                        model.activityExcludedApps.insert(id)
+                        counted()
+                    }
+                    if let caption = ActivityExclusion.caption(for: id) { Text(caption) }
+                }
+            }
         } else {
             self
         }

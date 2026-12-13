@@ -139,3 +139,40 @@ struct CountAsSubjectTests {
         #expect(row.explain(using: c) == c.explain(appID: "com.example.Notes", site: nil))
     }
 }
+
+/// Review 2026-12-12: an app with no bundle identifier is recorded as
+/// `exec:<name>`; its Apps row offers Exclude from Activity, and says that
+/// it covers every window of that executable.
+struct ExecutableExclusionTests {
+    @Test func anExecutablesIDIsNamedAndCaptioned() {
+        let id = ActivityFrontApp.identity(bundleID: nil, executable: URL(fileURLWithPath: "/usr/bin/python3.12"),
+                                           localizedName: nil)?.id
+        #expect(id == "exec:python3.12")
+        #expect(ActivityExclusion.executableName("exec:python3.12") == "python3.12")
+        #expect(ActivityExclusion.caption(for: "exec:python3.12")?.contains("every window of python3.12") == true)
+        #expect(ActivityExclusion.listName(for: "exec:python3.12", appName: { $0 }) == "python3.12 (executable)")
+    }
+
+    @Test func aBundledAppHasNoCaption() {
+        #expect(ActivityExclusion.executableName("com.apple.Safari") == nil)
+        #expect(ActivityExclusion.caption(for: "com.apple.Safari") == nil)
+        #expect(ActivityExclusion.listName(for: "com.apple.Safari", appName: { _ in "Safari" }) == "Safari")
+        #expect(ActivityExclusion.executableName("exec:") == nil)
+    }
+
+    @Test func onlyAnAppsRowOffersIt() throws {
+        let app = try #require(ActivityCountTarget(rank: ActivityRank(id: "exec:python3.12", name: "python3.12", seconds: 60), kind: .apps))
+        #expect(app.isAppRow)
+        var site = ActivityRank(id: "nature.com", name: "nature.com", seconds: 60)
+        site.sourceAppID = "com.apple.Safari"
+        #expect(ActivityCountTarget(rank: site, kind: .websites)?.isAppRow == false)
+    }
+
+    @Test func excludingAnExecutableHidesItsRecordedTime() {
+        var log = ActivityDayLog(day: "2026-11-04")
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        log.add(FocusActivitySegment(start: start, end: start.addingTimeInterval(60), appID: "exec:python3.12", appName: "python3.12"))
+        log.add(FocusActivitySegment(start: start.addingTimeInterval(60), end: start.addingTimeInterval(90), appID: "b", appName: "B"))
+        #expect(log.hiding(["exec:python3.12"]).totals.map(\.appID) == ["b"])
+    }
+}
