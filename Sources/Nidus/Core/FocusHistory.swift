@@ -204,30 +204,134 @@ final class FocusHistory {
     /// succeeds: saving would replace every session with this launch's.
     private(set) var awaitingRead = false
 
-    init(url: URL) {
+    init(url: URL, fallbackDirectory: URL? = nil) {
         self.url = url
+        pendingDirectories = [url.deletingLastPathComponent()] + (fallbackDirectory.map { [$0] } ?? [])
         writer = HistoryFileWriter(url: url)
         load()
     }
 
-    /// Reads the file. No file: an empty history. A file that can't be
-    /// read: wait (see `awaitingRead`). A file that isn't one Nidus can
-    /// read: put aside, intact, so starting empty writes over nothing.
+    /// Caches/local.sam.nidus: somewhere to keep sessions when the folder
+    /// beside the history can't be opened.
+    nonisolated static var defaultFallbackDirectory: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("local.sam.nidus", isDirectory: true)
+    }
+
+    /// Reads the file. Only a file confirmed missing is an empty history. A
+    /// file (or its folder) that can't be read: wait (see `awaitingRead`).
+    /// A file that isn't one Nidus can read: put aside, intact, so starting
+    /// empty writes over nothing. Sessions kept aside at a quit while the
+    /// file couldn't be read (`pendingURLs`) are joined in by session ID.
     private func load() {
-        guard let data = try? Data(contentsOf: url) else {
-            awaitingRead = FileManager.default.fileExists(atPath: url.path)
+        let data: Data
+        do { data = try Data(contentsOf: url) }
+        catch {
+            awaitingRead = !Self.isMissing(error)
+            if !awaitingRead { adoptPending() }
             return
         }
         awaitingRead = false
         if let file = try? JSONDecoder().decode(File.self, from: data) {
             // Sessions recorded while the file couldn't be read come after
             // the ones it held.
-            let known = Set(file.sessions.map(\.id))
-            sessions = file.sessions + sessions.filter { !known.contains($0.id) }
-            if sessions.count > Self.limit { sessions.removeFirst(sessions.count - Self.limit) }
+            sessions = Self.merged(file.sessions, sessions)
         } else {
             Self.setAside(url)
         }
+        adoptPending()
+    }
+
+    /// Whether a read failed because the file is not there: not a folder
+    /// Nidus can't open, a permission, or a disk error. Those leave the
+    /// history waiting, so nothing is written over what may still be there.
+    nonisolated static func isMissing(_ error: Error) -> Bool {
+        if let cocoa = error as? CocoaError, cocoa.code == .fileReadNoSuchFile || cocoa.code == .fileNoSuchFile {
+            // A missing file reads as ENOENT; a folder Nidus may not open
+            // reads as no permission, never as no such file.
+            if let posix = cocoa.userInfo[NSUnderlyingErrorKey] as? POSIXError { return posix.code == .ENOENT }
+            if let underlying = cocoa.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSPOSIXErrorDomain {
+                return underlying.code == Int(ENOENT)
+            }
+            return true
+        }
+        if let posix = error as? POSIXError { return posix.code == .ENOENT }
+        return false
+    }
+
+    /// `kept` then whatever of `added` it doesn't hold, by session ID, kept
+    /// to the limit.
+    nonisolated static func merged(_ kept: [SessionEntry], _ added: [SessionEntry]) -> [SessionEntry] {
+        let known = Set(kept.map(\.id))
+        var all = kept + added.filter { !known.contains($0.id) }
+        if all.count > limit { all.removeFirst(all.count - limit) }
+        return all
+    }
+
+    // MARK: Sessions kept aside
+
+    /// Where sessions go when Nidus quits while the history file can't be
+    /// read: beside the file, and failing that in Caches (a folder Nidus
+    /// can't open beside the file is the usual reason it can't be read).
+    let pendingDirectories: [URL]
+
+    /// `history.pending-<time>.json` files waiting to be joined in.
+    private func pendingURLs() -> [URL] {
+        let prefix = url.deletingPathExtension().lastPathComponent + ".pending-"
+        return pendingDirectories.flatMap { directory -> [URL] in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            return names.filter { $0.hasPrefix(prefix) && $0.hasSuffix(".json") }.sorted()
+                .map { directory.appendingPathComponent($0) }
+        }
+    }
+
+    /// Joins in sessions kept aside at an earlier quit, then saves, and
+    /// removes the files kept aside once that save has landed.
+    private func adoptPending() {
+        let files = pendingURLs()
+        guard !files.isEmpty else { return }
+        var adopted: [SessionEntry] = []
+        var readable: [URL] = []
+        for file in files {
+            guard let data = try? Data(contentsOf: file),
+                  let decoded = try? JSONDecoder().decode(File.self, from: data) else { continue }
+            adopted += decoded.sessions
+            readable.append(file)
+        }
+        let known = Set(sessions.map(\.id))
+        let added = adopted.filter { !known.contains($0.id) }.sorted { $0.end < $1.end }
+        sessions = Self.merged(sessions, added)
+        writer.enqueue(.write(sessions, thenRemove: readable))
+    }
+
+    /// Something was recorded while the file couldn't be read and is held
+    /// only in memory.
+    private(set) var unsavedWhileAwaiting = false
+
+    /// As Nidus quits: one more try at the file, and if it still can't be
+    /// read, the sessions held in memory go to a file of their own beside it
+    /// (or in Caches), never over it. The next launch that can read the file
+    /// joins them in by session ID. Returns where they were kept, if anywhere.
+    @discardableResult
+    func preserveUnsaved(now: Date = Date()) -> URL? {
+        guard awaitingRead, unsavedWhileAwaiting else { return nil }
+        load()
+        if !awaitingRead {
+            unsavedWhileAwaiting = false
+            writer.enqueue(.write(sessions))
+            return nil
+        }
+        guard let data = try? Self.encode(sessions) else { return nil }
+        let name = url.deletingPathExtension().lastPathComponent + ".pending-\(Int(now.timeIntervalSince1970)).json"
+        for directory in pendingDirectories {
+            let file = directory.appendingPathComponent(name)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+                return file
+            } catch { continue }
+        }
+        return nil
     }
 
     deinit { writer.flush() }
@@ -286,27 +390,62 @@ final class FocusHistory {
         return true
     }
 
-    func clear() {
+    /// Removes every session, the file, and the copies Nidus set aside
+    /// beside it (unreadable files, sessions kept aside at a quit). Returns
+    /// the files that could not be removed.
+    @discardableResult
+    func clear() -> [URL] {
         sessions.removeAll()
         awaitingRead = false
+        unsavedWhileAwaiting = false
         writer.enqueue(.remove)
+        return removeSetAsideCopies()
+    }
+
+    /// `history.unreadable-*.json` and `history.pending-*.json`, beside the
+    /// file and in Caches. The files that are still there afterwards.
+    private func removeSetAsideCopies() -> [URL] {
+        let base = url.deletingPathExtension().lastPathComponent
+        var left: [URL] = []
+        for directory in pendingDirectories {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+            for name in names where name.hasSuffix(".json")
+                && (name.hasPrefix(base + ".unreadable-") || name.hasPrefix(base + ".pending-")) {
+                let file = directory.appendingPathComponent(name)
+                do { try FileManager.default.removeItem(at: file) }
+                catch CocoaError.fileNoSuchFile {}
+                catch { left.append(file) }
+            }
+        }
+        return left
     }
 
     private func save() {
         if awaitingRead {
             // Try the read again first; while it still fails, the new
-            // sessions stay in memory and the file is left alone.
+            // sessions stay in memory, the file is left alone, and the
+            // save counts as failed so it is shown and tried again.
             load()
-            guard !awaitingRead else { return }
+            guard !awaitingRead else {
+                unsavedWhileAwaiting = true
+                outcomeHandler?(false)
+                return
+            }
         }
+        unsavedWhileAwaiting = false
         writer.enqueue(.write(sessions))
     }
 
-    /// The latest write of the history file failed.
-    var saveFailed: Bool { writer.lastWriteFailed }
+    /// The latest write of the history file failed, or sessions are waiting
+    /// in memory for a file that couldn't be read.
+    var saveFailed: Bool { writer.lastWriteFailed || (awaitingRead && unsavedWhileAwaiting) }
 
-    /// Told on the main actor after each write: whether it landed.
+    private var outcomeHandler: (@MainActor (Bool) -> Void)?
+
+    /// Told on the main actor after each write: whether it landed. Also told
+    /// false, at once, when a save waits for a file that can't be read.
     func onSaveOutcome(_ handler: @escaping @MainActor (Bool) -> Void) {
+        outcomeHandler = handler
         writer.onOutcome = { landed in
             DispatchQueue.main.async { MainActor.assumeIsolated { handler(landed) } }
         }

@@ -136,7 +136,10 @@ final class NidusModel: NSObject, ObservableObject {
         clearPresentationCaches()
         widgetSetupCache.invalidate()
         self.host = host
-        let controller = FocusController(directory: host.environment.containerDirectory)
+        // Only the real history keeps sessions in Caches when its folder
+        // can't be opened; a demo or render never touches that.
+        let controller = FocusController(directory: host.environment.containerDirectory,
+                                         historyFallback: Demo.isActive ? nil : FocusHistory.defaultFallbackDirectory)
         self.controller = controller
         // A demo or render draws sample sessions and breaks, some with rules
         // of their own: none of them may quit an app or ask a browser.

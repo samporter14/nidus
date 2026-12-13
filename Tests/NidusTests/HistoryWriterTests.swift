@@ -12,7 +12,7 @@ struct HistoryWriterTests {
             lock.withLock {
                 usedMainThread = usedMainThread || Thread.isMainThread
                 switch mutation {
-                case .write(let sessions): stored.append(sessions.map(\.id))
+                case .write(let sessions, _): stored.append(sessions.map(\.id))
                 case .remove: stored.append(nil)
                 }
             }
