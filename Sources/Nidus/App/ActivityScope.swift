@@ -278,6 +278,9 @@ struct ActivityRibbon {
     /// keeps its tint from day to day, whatever its rank.
     private var tints: [Int] = []
     var isEmpty: Bool { blocks.isEmpty && focus.isEmpty && away.isEmpty }
+    /// Nothing on the track itself: no recorded time and no labelled time
+    /// away. A day spent only away still draws its track.
+    var trackIsEmpty: Bool { blocks.isEmpty && away.isEmpty }
 
     func tint(ofSeries index: Int) -> Int {
         tints.indices.contains(index) ? tints[index] : ActivityTint.quiet

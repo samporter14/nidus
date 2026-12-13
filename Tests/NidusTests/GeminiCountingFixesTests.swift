@@ -115,4 +115,18 @@ import Testing
         #expect(EndOfDay.isDue(now: now, settings: EndOfDaySettings(), lastShownDay: EndOfDayLedger(), recordedSeconds: recorded,
                                sessionRunning: false, secondsSinceInput: 0, calendar: utc))
     }
+
+    // MARK: The popover's ribbon on a day away (D3)
+
+    @Test func aDaySpentOnlyAwayDrawsItsTrack() {
+        let day = DateInterval(start: date("2026-11-04T00:00:00Z"), duration: 86_400)
+        let start = date("2026-11-04T09:00:00Z")
+        let away = [AwayEntry(start: start, end: start.addingTimeInterval(3600), labelID: "bench", labelName: "Bench")]
+        let ribbon = ActivityRibbon(stretches: [], sessions: [], day: day, now: date("2026-11-04T12:00:00Z"),
+                                    calendar: utc, away: away)
+        #expect(ribbon.blocks.isEmpty)
+        #expect(!ribbon.trackIsEmpty, "The compact ribbon is not dimmed as empty")
+        let nothing = ActivityRibbon(stretches: [], sessions: [], day: day, now: date("2026-11-04T12:00:00Z"), calendar: utc)
+        #expect(nothing.trackIsEmpty)
+    }
 }
