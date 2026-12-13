@@ -6,9 +6,9 @@
 //  session runs, the break while one runs, and the setups to start when
 //  nothing does. Nidus Today (small, medium and large): today's Work, distracting
 //  and other time, with the day as a ribbon on medium and, on large, focus
-//  sessions marked over it and the day's top categories. And two Control Center
-//  controls: Start Nidus (the first setup, or the popover when there is none)
-//  and End Nidus Session.
+//  sessions marked over it and the day's top categories. (0.8.5 removed the
+//  Control Center controls: an OpenURLIntent can't open a nidus:// link, and
+//  the menu bar does the same job.)
 //
 //  The extension is sandboxed and reads one file, widget.json in Nidus's
 //  folder (WidgetSnapshot), through a read-only exception for that folder:
@@ -547,40 +547,10 @@ struct NidusTodayWidget: Widget {
     }
 }
 
-// MARK: - Control Center
-
-struct StartNidusControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "local.sam.nidus.start") {
-            let first = WidgetFile.read().setups.first
-            ControlWidgetButton(action: OpenURLIntent(first.map { WidgetSnapshot.startURL(setupID: $0.id) }
-                                                     ?? WidgetSnapshot.popoverURL)) {
-                Label(first.map { "Start \($0.name)" } ?? "Start Nidus", systemImage: first?.symbol ?? "play.fill")
-            }
-        }
-        .displayName("Start Nidus")
-        .description("Starts your first setup, or opens Nidus when you have none.")
-    }
-}
-
-struct EndNidusControl: ControlWidget {
-    var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "local.sam.nidus.end") {
-            ControlWidgetButton(action: OpenURLIntent(WidgetSnapshot.endURL)) {
-                Label("End Nidus Session", systemImage: "stop.fill")
-            }
-        }
-        .displayName("End Nidus Session")
-        .description("Ends a session that isn't strict.")
-    }
-}
-
 @main
 struct NidusWidgets: WidgetBundle {
     var body: some Widget {
         NidusStatusWidget()
         NidusTodayWidget()
-        StartNidusControl()
-        EndNidusControl()
     }
 }

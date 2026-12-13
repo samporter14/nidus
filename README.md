@@ -361,13 +361,11 @@ that break, unless it's strict. A session you started yourself is never ended
 by a Focus. [docs/automation.md](docs/automation.md#focus-filter) has the
 details.
 
-**Widgets and Control Center.** Add the Nidus widget to the desktop or
+**Widgets.** Add the Nidus widget to the desktop or
 Notification Center: it shows your goal and the time left, the break, or your
 first setups to start. Nidus Today shows today's Work, distracting and other
 time, with the day as a ribbon on the medium size. It catches up every 15
-minutes or so and goes blank at midnight. In Control Center, Start Nidus starts
-your first setup (or opens the popover when you have none) and End Nidus
-Session ends one that isn't strict. They read one file, `widget.json` in
+minutes or so and goes blank at midnight. They read one file, `widget.json` in
 Nidus's folder, and their buttons are `nidus://` links, so the same rules
 apply. For Nidus Today that file holds times and totals, never an app or site.
 

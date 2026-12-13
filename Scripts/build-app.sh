@@ -61,7 +61,7 @@ fi
 # SwiftPM doesn't, so this does. Before signing, which seals Resources.
 "$ROOT/Scripts/appintents-metadata.sh" "$APP"
 
-# The widget and Control Center controls (Widget/NidusWidget.swift): an app
+# The widgets (Widget/NidusWidget.swift): an app
 # extension, which SwiftPM doesn't build, so swiftc does, with the one Core
 # file it shares. Its version follows the app's. Its entry point is
 # Foundation's _NSExtensionMain, as Xcode links every app extension (Apple's
