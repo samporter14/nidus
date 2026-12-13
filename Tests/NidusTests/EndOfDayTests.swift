@@ -305,7 +305,7 @@ struct EndOfDayWorkRoleTests {
         let summary = EndOfDay.summary(log: log, categorizer: counted(workTarget: 6 * 3600), sessions: [],
                                        now: date(2, 18), calendar: calendar)
         #expect(summary.work == 105 * 60)
-        #expect(summary.workGroup == 60 * 60)
+        #expect(summary.workGroup == TimeInterval(60 * 60))
         let line = EndOfDayLines.work(summary)
         #expect(line.contains("Work group"), "\(line)")
         #expect(line.hasSuffix("of \(ActivityDuration.string(6 * 3600))"), "\(line)")

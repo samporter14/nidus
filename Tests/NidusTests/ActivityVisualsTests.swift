@@ -290,7 +290,7 @@ import Testing
         #expect(stale.byDay["2026-11-03"]?[workID] == 3600, "nothing said the day changed")
         let after = await cache.digest(grid: [], week: ["2026-11-03"], today: "2026-11-09", live: nil, signature: signature(),
                                        edits: ["2026-11-03": 1], categorizer: sorter, calendar: cal, load: load)
-        #expect(after.byDay["2026-11-03"]?[workID] == 3600 + 1800)
+        #expect(after.byDay["2026-11-03"]?[workID] == TimeInterval(3600 + 1800))
         _ = await cache.digest(grid: [], week: ["2026-11-03"], today: "2026-11-09", live: nil, signature: signature(),
                                edits: ["2026-11-03": 1], categorizer: sorter, calendar: cal, load: load)
         #expect(await loads.asked.count == 2, "read again once per change")
