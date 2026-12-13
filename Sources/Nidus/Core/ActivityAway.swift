@@ -48,6 +48,18 @@ struct AwayLabel: Codable, Equatable, Hashable, Sendable, Identifiable {
 
     /// Whether this is the label a meeting on the calendar suggests.
     var isMeeting: Bool { id == Self.meetingID || name.caseInsensitiveCompare("Meeting") == .orderedSame }
+
+    /// The labels once category `id` is gone: those counted under it count
+    /// under `target` (the category it merged into), or nowhere when it was
+    /// deleted. Left pointing at a missing category, their time would land
+    /// in Uncategorized.
+    static func recounting(_ labels: [AwayLabel], from id: String, to target: String?) -> [AwayLabel] {
+        labels.map { label in
+            var label = label
+            if label.countAs == id { label.countAs = target }
+            return label
+        }
+    }
 }
 
 /// One labelled stretch of time away, inside one day.

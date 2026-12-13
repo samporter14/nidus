@@ -24,4 +24,47 @@ import Testing
         let sameDay = TodayOverview.todaysLog(old, now: date("2026-11-04T17:00:00Z"), calendar: utc)
         #expect(sameDay.seconds == 60)
     }
+
+    // MARK: A deleted category and time away (C9)
+
+    private func model(_ name: String) -> NidusModel {
+        let suite = "local.sam.nidus.tests.gemini-counting.\(name)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let model = NidusModel()
+        model.preferencesOverride = NidusHost.Preferences(defaults: defaults)
+        return model
+    }
+
+    private func category(_ id: String) -> FocusCategory {
+        FocusCategory(id: id, name: id.capitalized, symbol: "circle", apps: [], websites: [])
+    }
+
+    @Test func deletingACategoryStopsTimeAwayCountingUnderIt() {
+        let model = model("delete-away")
+        model.categories = [category("gym"), category("ai")]
+        model.awayLabels = [AwayLabel(id: "run", name: "Run", symbol: "figure.run", countAs: "gym"),
+                            AwayLabel(id: "bench", name: "Bench", symbol: "flask", countAs: ActivityCategorizer.workID)]
+        model.deleteCategory("gym")
+        #expect(model.awayLabels.map(\.countAs) == [nil, ActivityCategorizer.workID])
+    }
+
+    @Test func mergingACategoryMovesTimeAwayWithIt() {
+        let labels = [AwayLabel(id: "run", name: "Run", symbol: "figure.run", countAs: "gym"),
+                      AwayLabel(id: "lunch", name: "Lunch", symbol: "fork.knife", countAs: nil)]
+        #expect(AwayLabel.recounting(labels, from: "gym", to: "health").map(\.countAs) == ["health", nil])
+    }
+
+    @Test func aDeletedCategoryBuildsTheActivityScopeAgain() {
+        let start = date("2026-11-04T00:00:00Z")
+        func key(_ categories: [FocusCategory]) -> ActivityCacheKey {
+            ActivityCacheKey(version: 0, dayVersion: 0, start: start, end: start.addingTimeInterval(86_400), projectID: nil,
+                             focusOnly: false, excluded: [], work: FocusCategory.workSeed, categories: categories,
+                             overrides: ActivityOverrides(), categoryFilter: nil)
+        }
+        #expect(key([category("gym"), category("ai")]).scope != key([category("ai")]).scope)
+        var renamed = category("ai")
+        renamed.name = "Assistants"
+        #expect(key([category("ai")]).scope == key([renamed]).scope, "An edit that keeps every category needs no new scope")
+    }
 }

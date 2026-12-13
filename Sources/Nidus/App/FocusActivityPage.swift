@@ -1182,6 +1182,9 @@ struct ActivityCacheKey: Equatable, Sendable {
     /// What the scope is built from; the rest only changes how it's grouped.
     struct Scope: Equatable {
         let awayLabels: [AwayLabel]
+        /// Labelled time away is put in its category as the scope is built,
+        /// so a category deleted or added means building it again.
+        let categoryIDs: [String]
         let version: Int
         let dayVersion: Int
         let start: Date
@@ -1193,7 +1196,7 @@ struct ActivityCacheKey: Equatable, Sendable {
         let awayEdits: Int
     }
     var scope: Scope {
-        Scope(awayLabels: awayLabels, version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
+        Scope(awayLabels: awayLabels, categoryIDs: categories.map(\.id), version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
               focusOnly: focusOnly, excluded: excluded, includeTimeline: includeTimeline, awayEdits: awayEdits)
     }
 
