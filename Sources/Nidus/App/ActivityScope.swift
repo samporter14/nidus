@@ -153,6 +153,14 @@ struct ActivityScope: Sendable {
         categorizer.totals(of: categoryStretches, plus: categoryRows.map(\.row))
     }
 
+    /// The days (their starts) with anything counted: time at the Mac, or
+    /// labelled time away. What a daily average is worked out over: the
+    /// categories count a day spent only away, so the days must too, or the
+    /// average comes out longer than the days it was spread over.
+    func countedDays(calendar: Calendar = .current) -> Set<Date> {
+        totals.trackedDays.union(awayEntries.filter { $0.seconds > 0 }.map { calendar.startOfDay(for: $0.start) })
+    }
+
     /// The ranked lists for only the time that counts under one group
     /// (`ActivityCategorizer.uncategorizedID` for none). The figures stay
     /// the whole scope's: `focused` is carried over, not cut.

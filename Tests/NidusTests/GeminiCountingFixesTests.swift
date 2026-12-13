@@ -82,4 +82,21 @@ import Testing
         let hidden = cache.stats(version: 1, now: now, calendar: utc, excluded: ["id.Secret"], sessions: [entry])
         #expect(hidden.topApps.map(\.key) == ["id.Word"], "Excluding an app recounts, with the same history")
     }
+
+    // MARK: Away-only days in the daily average (D1)
+
+    @Test func aDaySpentOnlyAwayIsADayOfTheAverage() {
+        var atTheMac = ActivityDayLog(day: "2026-11-04")
+        let monday = date("2026-11-04T09:00:00Z")
+        atTheMac.add(FocusActivitySegment(start: monday, end: monday.addingTimeInterval(3600), appID: "id.Word", appName: "Word"))
+        var away = ActivityDayLog(day: "2026-11-05")
+        let tuesday = date("2026-11-05T09:00:00Z")
+        away.away = [AwayEntry(start: tuesday, end: tuesday.addingTimeInterval(4 * 3600), labelID: "bench", labelName: "Bench")]
+        let scope = ActivityScope(logs: [atTheMac, away], sessions: [], calendar: utc)
+        #expect(scope.totals.trackedDays.count == 1, "Mac time alone")
+        let week = DateInterval(start: date("2026-11-02T00:00:00Z"), duration: 7 * 86_400)
+        let days = CategoryTarget.trackedDays(scope.countedDays(calendar: utc), in: week,
+                                              now: date("2026-11-06T12:00:00Z"), calendar: utc)
+        #expect(days == 2)
+    }
 }

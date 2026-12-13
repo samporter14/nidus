@@ -343,7 +343,7 @@ struct FocusActivityPage: View {
     /// view cut to focus or a project, whose totals are narrower than a day.
     private func targetRows(allDay: Bool) -> [CategoryTargetProgress] {
         guard allDay else { return [] }
-        let days = period == .today ? 1 : CategoryTarget.trackedDays(displayedScope.totals.trackedDays, in: requestedInterval,
+        let days = period == .today ? 1 : CategoryTarget.trackedDays(displayedScope.countedDays(calendar: calendar), in: requestedInterval,
                                                                      now: effectiveNow, calendar: calendar)
         return CategoryTargetProgress.rows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
             + CategoryTargetProgress.allowanceRows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
