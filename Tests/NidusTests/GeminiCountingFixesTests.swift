@@ -149,4 +149,19 @@ import Testing
                                          calendar: utc)
         #expect(!sameDay.contains(gap.start.formatted(weekday)), "A gap inside one day shows times alone")
     }
+
+    // MARK: "In focus" counts the running session (C4, live part)
+
+    @Test func inFocusCountsTheSessionRunningNow() {
+        let today = DateInterval(start: date("2026-11-04T00:00:00Z"), duration: 86_400)
+        let start = date("2026-11-04T10:00:00Z")
+        let project = UUID()
+        #expect(ActivityFilterScope.liveFocused(start: start, elapsed: 1500, sessionProjectID: nil, filter: nil, in: today) == 1500)
+        #expect(ActivityFilterScope.liveFocused(start: nil, elapsed: nil, sessionProjectID: nil, filter: nil, in: today) == 0,
+                "No session running")
+        #expect(ActivityFilterScope.liveFocused(start: start, elapsed: 1500, sessionProjectID: nil, filter: project, in: today) == 0,
+                "Another project's session is filtered out")
+        let yesterday = DateInterval(start: date("2026-11-03T00:00:00Z"), duration: 86_400)
+        #expect(ActivityFilterScope.liveFocused(start: start, elapsed: 1500, sessionProjectID: nil, filter: nil, in: yesterday) == 0)
+    }
 }

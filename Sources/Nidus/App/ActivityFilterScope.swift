@@ -18,6 +18,18 @@ enum ActivityFilterScope {
         projectID == nil || sessionProjectID == projectID
     }
 
+    /// The running session's focused time to add to "In focus": the totals
+    /// count finished sessions only, while "Observed" already holds the live
+    /// stretch. Counted when the range shown holds the session's start (as a
+    /// finished one is) and the project filter lets it in. `elapsed` already
+    /// leaves pauses out.
+    static func liveFocused(start: Date?, elapsed: TimeInterval?, sessionProjectID: UUID?, filter projectID: UUID?,
+                            in interval: DateInterval) -> TimeInterval {
+        guard let start, interval.start <= start, start < interval.end,
+              includesLive(sessionProjectID: sessionProjectID, filter: projectID) else { return 0 }
+        return max(0, elapsed ?? 0)
+    }
+
     /// Whether the week glance, hour heatmap and drift list are showing
     /// more than the filters select. They are built from all activity, so
     /// the page says so whenever any filter is on.
