@@ -6,7 +6,8 @@
 //  and websites in the range, each with Work, a category, or Leave. Every
 //  choice is a "Count as" override (`NidusModel.countActivity`), so it
 //  changes how time is counted and never what a session blocks. A sorted
-//  item leaves the card when the page reloads for the new overrides.
+//  item leaves the card when the page reloads for the new overrides, and an
+//  Undo stays for the last choice, even after the last item is sorted.
 //
 
 import SwiftUI
@@ -16,11 +17,20 @@ struct ActivitySortCard: View {
     let items: [ActivityUncategorizedItem]
     var shown = 6
 
+    @State private var showAll = false
+
     var body: some View {
-        if !items.isEmpty {
+        if !items.isEmpty || model.countAsUndo != nil {
             NidusSettingsSection {
                 VStack(alignment: .leading, spacing: 3) {
-                    settingsSectionHeader("Sort uncategorized")
+                    HStack(alignment: .firstTextBaseline) {
+                        settingsSectionHeader("Sort uncategorized")
+                        Spacer()
+                        Button(model.workReviewTitle, action: model.openWorkReview)
+                            .buttonStyle(.borderless)
+                            .font(.solanum(.caption, weight: .medium))
+                            .help("What counted as \(model.workGroup.name), why, and every saved choice")
+                    }
                     Text("Where should these count? It changes Activity only, never what a session blocks.")
                         .font(.solanum(.label, weight: .regular))
                         .foregroundStyle(.secondary)
@@ -28,13 +38,20 @@ struct ActivitySortCard: View {
                 }
             } content: {
                 NidusSettingsCard {
-                    ForEach(items.prefix(shown)) { item in
+                    CountAsUndoBar(model: model)
+                    if items.isEmpty {
+                        Text("Everything here is sorted.")
+                            .font(.solanum(.label, weight: .regular))
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(showAll ? items : Array(items.prefix(shown))) { item in
                         ActivitySortRow(model: model, item: item)
                     }
                     if items.count > shown {
-                        Text("\(items.count - shown) more")
-                            .font(.solanum(.caption))
-                            .foregroundStyle(.tertiary)
+                        Button(showAll ? "Show fewer" : "Show all \(items.count)") { showAll.toggle() }
+                            .buttonStyle(.plain)
+                            .font(.solanum(.caption, weight: .medium))
+                            .foregroundStyle(Solanum.clayText)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, 2)
                     }

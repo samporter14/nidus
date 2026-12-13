@@ -32,6 +32,11 @@ extension NidusModel {
     func makeSettingsPage(id: String) -> AnyView? {
         if let page = makeSchedulesPage(id: id) { return page }
         if let page = makeProjectsPage(id: id) { return page }
+        if id == Self.activitySearchPageID { return AnyView(ActivitySearchPage(model: self)) }
+        if id == Self.workReviewPageID { return AnyView(ActivityWorkReviewPage(model: self)) }
+        if let key = Self.activityDay(fromPageID: id), let day = ActivitySearch.date(ofDay: key, calendar: .current) {
+            return AnyView(FocusActivityPage(model: self, initialDay: day))
+        }
         if id.hasPrefix("activity:"), let sessionID = UUID(uuidString: String(id.dropFirst("activity:".count))) {
             return AnyView(FocusActivityPage(model: self, initialSessionID: sessionID))
         }

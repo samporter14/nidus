@@ -273,6 +273,8 @@ struct ActivityTrackingControls: View {
                 Divider()
                 HStack {
                     Button("Export activity…", action: model.exportActivity)
+                    Button("Export lab log…") { model.exportLabLog() }
+                        .help("Today as a Markdown lab log: sessions, categories, documents and time away.")
                     Spacer()
                     Button("Clear history…", role: .destructive) { confirmingClear = true }
                 }

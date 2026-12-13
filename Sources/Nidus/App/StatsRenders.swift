@@ -8,6 +8,8 @@
 //  nothing here starts a session.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import SwiftUI
 
 /// Sessions to look at. The same shape of week every time (the sequence is
@@ -117,3 +119,5 @@ extension RenderSurfaces {
         model.controller?.clearHistory()
     }
 }
+
+#endif

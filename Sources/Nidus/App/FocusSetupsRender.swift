@@ -8,6 +8,8 @@
 //  launch, and none is ever started.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import AppKit
 import SwiftUI
 
@@ -117,3 +119,5 @@ private struct InPopover: View {
         }
     }
 }
+
+#endif

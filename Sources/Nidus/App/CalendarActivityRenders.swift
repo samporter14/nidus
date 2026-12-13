@@ -10,6 +10,8 @@
 //  at the end of the Activity run, so no earlier picture changes.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import SwiftUI
 
 extension RenderSurfaces {
@@ -148,3 +150,5 @@ extension RenderSurfaces {
             width: 640, height: 260, name: "settings-calendar-activity", in: directory)
     }
 }
+
+#endif

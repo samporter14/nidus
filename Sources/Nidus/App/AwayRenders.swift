@@ -7,6 +7,8 @@
 //  Fictional values only; nothing is written to the day files.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import SwiftUI
 
 extension RenderSurfaces {
@@ -27,3 +29,5 @@ extension RenderSurfaces {
                     width: 640, height: 220, name: "settings-end-of-day", in: directory)
     }
 }
+
+#endif

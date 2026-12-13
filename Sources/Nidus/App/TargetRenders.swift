@@ -9,6 +9,8 @@
 //  one met and one part-way however far into the day it is made.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import AppKit
 import SwiftUI
 
@@ -78,3 +80,5 @@ extension RenderSurfaces {
         model.updateWorkGroup { $0.dailyTarget = nil }
     }
 }
+
+#endif

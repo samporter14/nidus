@@ -11,7 +11,11 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Nidus",
-            path: "Sources/Nidus"
+            path: "Sources/Nidus",
+            // The screenshot/render harness (`--render-surfaces`, `--demo`)
+            // is compiled into debug builds and tests only, never into the
+            // release app that build-app.sh ships.
+            swiftSettings: [.define("NIDUS_RENDERS", .when(configuration: .debug))]
         ),
         .testTarget(
             name: "NidusTests",

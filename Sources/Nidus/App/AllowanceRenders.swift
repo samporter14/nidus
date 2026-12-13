@@ -10,6 +10,8 @@
 //  however far into the day the render is made.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import AppKit
 import SwiftUI
 
@@ -136,3 +138,5 @@ extension RenderSurfaces {
         model.updateCategory("news") { $0.dailyAllowance = nil }
     }
 }
+
+#endif

@@ -2,8 +2,8 @@
 //  WidgetBridge.swift
 //  Nidus
 //
-//  Keeps `widget.json` (WidgetSnapshot) up to date for the desktop widget and
-//  the Control Center controls, and asks WidgetKit to redraw them only when
+//  Keeps `widget.json` (WidgetSnapshot) up to date for the desktop widgets,
+//  and asks WidgetKit to redraw them only when
 //  it changed: at a start, a pause, an end, a new setup. The countdown is
 //  drawn by the widget itself from the end time, so nothing is written
 //  every second.
@@ -66,7 +66,6 @@ extension NidusModel {
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.todayKind)
         } else {
             WidgetCenter.shared.reloadAllTimelines()
-            ControlCenter.shared.reloadAllControls()
         }
     }
 

@@ -105,6 +105,18 @@ struct ActivityCategorizer: Sendable {
         awayCounts = counts
     }
 
+    private init(groups: [Group], overrides: ActivityOverrides, awayCounts: [String: String]) {
+        self.groups = groups
+        self.overrides = overrides
+        self.awayCounts = awayCounts
+    }
+
+    /// The same groups and labels with other Count as choices: what Review
+    /// Work previews a change with before it is applied.
+    func replacing(overrides: ActivityOverrides) -> ActivityCategorizer {
+        ActivityCategorizer(groups: groups, overrides: overrides, awayCounts: awayCounts)
+    }
+
     // MARK: One stretch
 
     /// The id of the group a stretch counts under: `workID`, a category's id,
