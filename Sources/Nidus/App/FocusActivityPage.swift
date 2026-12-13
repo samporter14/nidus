@@ -595,7 +595,7 @@ struct FocusActivityPage: View {
                                                       overrides: model.activityOverrides, awayLabels: model.awayLabels),
                                      dayVersion: model.controller?.activityDayVersion ?? 0,
                                      start: interval.start, end: interval.end, shownStart: requestedInterval.start,
-                                     weekEnd: weekEnd)
+                                     weekEnd: weekEnd, edits: model.controller?.activityRecorder.pastDayEdits ?? [:])
     }
 
     private var chartsIgnoreFilters: Bool {
@@ -734,7 +734,8 @@ struct FocusActivityPage: View {
         let categorizer = ActivityCategorizer(categories: request.signature.categories, work: request.signature.work,
                                               overrides: request.signature.overrides, awayLabels: request.signature.awayLabels)
         let digest = await digestCache.digest(grid: grid, week: week, chains: shownDays, today: today, live: written?.hiding(excluded),
-                                              signature: request.signature, categorizer: categorizer, calendar: calendar) { missing in
+                                              signature: request.signature, edits: request.edits, categorizer: categorizer,
+                                              calendar: calendar) { missing in
             await recorder.store.load(days: missing).map { $0.hiding(excluded) }
         }
         guard !Task.isCancelled else { return }

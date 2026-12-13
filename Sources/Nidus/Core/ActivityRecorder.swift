@@ -118,6 +118,10 @@ final class ActivityRecorder {
     let store: ActivityDayStore
     /// A save landed; a page showing the day can refresh.
     var onSave: () -> Void = {}
+    /// How often each earlier day was changed by hand this run (time away
+    /// labelled, relabelled or removed, a highlight). A cache of finished
+    /// days (ActivityDigestCache) reads a day again when its count moves.
+    private(set) var pastDayEdits: [String: Int] = [:]
     /// Someone came back after time away: from where credit stopped at idle,
     /// lock or sleep, to where the new stretch starts. Sent once per gap,
     /// when the first stretch after it opens. Whether to ask about it is the
@@ -863,18 +867,21 @@ final class ActivityRecorder {
         } else if retained[day] != nil {
             edit(&retained[day]!.log)
             flushPast(day)
+            pastDayEdits[day, default: 0] += 1
             onSave()
         } else {
             switch store.loadFile(day: day) {
             case .loaded(var onDisk):
                 edit(&onDisk)
                 store.enqueue(.write(onDisk))
+                pastDayEdits[day, default: 0] += 1
                 onSave()
             case .absent:
                 var fresh = ActivityDayLog(day: day)
                 edit(&fresh)
                 guard !fresh.isEmpty else { return }
                 store.enqueue(.write(fresh))
+                pastDayEdits[day, default: 0] += 1
                 onSave()
             case .corrupt, .inaccessible:
                 return
