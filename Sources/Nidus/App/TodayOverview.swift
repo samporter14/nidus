@@ -62,6 +62,8 @@ struct TodayOverview {
     let atMac: TimeInterval
     /// Time in focus sessions, the one running now included.
     let focused: TimeInterval
+    /// Labelled time away today, whether or not its label counts anywhere.
+    let away: TimeInterval
     let ribbon: ActivityRibbon
     let apps: [ActivityRank]
     let websites: [ActivityRank]
@@ -98,11 +100,15 @@ struct TodayOverview {
         let day = calendar.dateInterval(of: .day, for: now) ?? DateInterval(start: now, duration: 86_400)
         let scope = ActivityScope(logs: [log], sessions: today, live: live.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) },
                                   awayFrom: categorizer, calendar: calendar)
-        var ribbon = ActivityRibbon(stretches: scope.stretches, sessions: today, live: live, day: day, now: now, calendar: calendar)
+        // Labelled time away is drawn too, so a day spent only away from the
+        // Mac still reads as a day.
+        var ribbon = ActivityRibbon(stretches: scope.stretches, sessions: today, live: live, day: day, now: now, calendar: calendar,
+                                    away: scope.awayEntries)
 
         // The day so far, rather than a working day: from the hour of the
         // first thing shown to now.
         let times = ribbon.blocks.flatMap { [$0.start, $0.end] } + ribbon.focus.flatMap { [$0.start, $0.end] }
+            + ribbon.away.flatMap { [$0.start, $0.end] }
         let first = times.min() ?? now.addingTimeInterval(-3600)
         let hour = calendar.dateInterval(of: .hour, for: first)?.start ?? first
         let start = max(times.isEmpty ? first : hour, day.start)
@@ -110,6 +116,7 @@ struct TodayOverview {
 
         atMac = scope.totals.observed
         focused = scope.totals.focused + max(0, liveFocused)
+        away = scope.awayEntries.reduce(0) { $0 + $1.seconds }
         self.ribbon = ribbon
         apps = Array(scope.totals.apps.prefix(Self.rowLimit))
         websites = Array(scope.totals.sites.prefix(Self.rowLimit))
@@ -122,7 +129,7 @@ struct TodayOverview {
         leaders = [.apps: scope.totals.apps.first?.seconds ?? 0, .websites: scope.totals.sites.first?.seconds ?? 0,
                    .documents: scope.totals.documents.first?.seconds ?? 0]
 
-        if atMac > 0 || focused > 0 || live != nil || !ribbon.isEmpty {
+        if atMac > 0 || focused > 0 || away > 0 || live != nil || !ribbon.isEmpty {
             state = .data
         } else {
             state = tracking ? .empty : .off

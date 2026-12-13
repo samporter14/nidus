@@ -76,6 +76,12 @@ struct SessionPlan: Codable, Equatable, Sendable {
     var isContinuation: Bool = false
     /// Its place in a sequence, when it is a sequence's work block.
     var sequenceStep: SequenceStepRef?
+    /// Its end is a time set outside the session (a meeting's start, a
+    /// schedule's end, an "until" time), not a length: sleep, a locked
+    /// screen or a pause stops the countdown but never carries the session
+    /// past that time (`SessionState.fixedDeadline`). An ordinary length
+    /// still waits out a pause.
+    var fixedEnd: Bool = false
 
     static let maximumDuration: TimeInterval = 24 * 60 * 60
 
@@ -134,6 +140,11 @@ struct SessionState: Codable, Equatable, Sendable {
     var pausedAt: Date?
     /// The reminder was given for this pause: once per pause.
     var pauseReminded = false
+    /// For a plan with a fixed end (`SessionPlan.fixedEnd`), the moment it
+    /// ends whatever pauses come between, on the countdown's timeline.
+    /// Extending the session moves it; nothing else does. nil: an ordinary
+    /// length, which a pause or a sleep carries on from where it stopped.
+    var fixedDeadline: Date?
 }
 
 /// A break after a completed session. Nothing is blocked unless it has
@@ -588,8 +599,16 @@ final class SessionEngine {
             self.session = session
             save()
         case .paused(let remaining, bySleep: true):
-            // The wake that would have resumed it was missed.
-            session.phase = .running(deadline: now().addingTimeInterval(remaining))
+            // The wake that would have resumed it was missed. A fixed end
+            // that came meanwhile ended it then.
+            let deadline = Self.resumedDeadline(&session, remaining: remaining, now: now())
+            if let fixed = session.fixedDeadline, deadline <= now() {
+                session.phase = .running(deadline: fixed)
+                self.session = session
+                finish(.expiredWhileAway)
+                return
+            }
+            session.phase = .running(deadline: deadline)
             self.session = session
             save()
         default:
@@ -627,7 +646,12 @@ final class SessionEngine {
         session = SessionState(plan: plan, startedAt: start,
                                phase: .running(deadline: start.addingTimeInterval(plan.cappedDuration)),
                                budget: plan.cappedDuration)
-        lastPlan = plan
+        if plan.fixedEnd, plan.duration != nil { session?.fixedDeadline = start.addingTimeInterval(plan.cappedDuration) }
+        // A fixed end belongs to the time it was set for: the same plan
+        // started again later is an ordinary length.
+        var again = plan
+        again.fixedEnd = false
+        lastPlan = again
     }
 
     /// Not in a strict session: pausing stops the blocking.
@@ -639,12 +663,29 @@ final class SessionEngine {
     func resume() {
         guard var session, case .paused(let remaining, _) = session.phase else { return }
         reanchor()
-        session.phase = .running(deadline: now().addingTimeInterval(remaining))
+        let deadline = Self.resumedDeadline(&session, remaining: remaining, now: now())
+        session.phase = .running(deadline: deadline)
         session.activityContinuityStartedAt = now()
         session.pausedAt = nil
         session.pauseReminded = false
         self.session = session
+        // Its fixed end came while it was paused or asleep: it is over.
+        if session.fixedDeadline != nil, deadline <= now() {
+            finish(.completed)
+            return
+        }
         commit(.resumed)
+    }
+
+    /// Where a paused session's countdown resumes to: `remaining` from now,
+    /// or for a fixed end, no later than that end. The time the fixed end
+    /// skips comes off the budget, so it isn't counted as focus.
+    private static func resumedDeadline(_ session: inout SessionState, remaining: TimeInterval, now: Date) -> Date {
+        let deadline = now.addingTimeInterval(remaining)
+        guard let fixed = session.fixedDeadline, fixed < deadline else { return deadline }
+        let capped = max(fixed, now)
+        session.budget = max(0, session.budget - deadline.timeIntervalSince(capped))
+        return capped
     }
 
     /// Ends the session early. A non-strict one that was not part of a
@@ -687,6 +728,8 @@ final class SessionEngine {
         case .paused(_, let bySleep):
             session.phase = .paused(remaining: after, bySleep: bySleep)
         }
+        // Asking for more time moves a fixed end with it.
+        session.fixedDeadline = session.fixedDeadline?.addingTimeInterval(after - before)
         session.budget += after - before
         self.session = session
         commit(.extended)
@@ -1032,6 +1075,16 @@ final class SessionEngine {
             finish(.completed)
             return
         }
+        // A fixed end comes whether the session is paused or not (a pause the
+        // user chose, or a locked screen). Its paused time isn't focus.
+        if case .paused(let remaining, _) = session.phase, let fixed = session.fixedDeadline, fixed <= clockNow() {
+            var over = session
+            over.budget = max(0, over.budget - remaining)
+            over.phase = .running(deadline: fixed)
+            self.session = over
+            finish(.completed)
+            return
+        }
         remindOfForgottenPause()
         guard let current = self.session else { return }
         let now = clockNow()
@@ -1083,6 +1136,7 @@ final class SessionEngine {
         func shifted(_ date: Date) -> Date { date > counted ? date.addingTimeInterval(jump) : date }
         if var session {
             if case .running(let deadline) = session.phase { session.phase = .running(deadline: shifted(deadline)) }
+            session.fixedDeadline = session.fixedDeadline.map(shifted)
             session.snoozes = session.snoozes.mapValues(shifted)
             // How long it has been paused is a span, not a moment.
             session.pausedAt = session.pausedAt.map { $0.addingTimeInterval(jump) }
@@ -1264,7 +1318,7 @@ extension SessionPlan {
     enum CodingKeys: String, CodingKey {
         case goal, duration, mode, apps, websites, reopensQuitApps, launchApps, startShortcut, endShortcut, strict
         case setupID, projectID, projectName, breakLength, breakRules, websiteExceptions, resources
-        case isContinuation, sequenceStep
+        case isContinuation, sequenceStep, fixedEnd
     }
 
     init(from decoder: Decoder) throws {
@@ -1292,6 +1346,7 @@ extension SessionPlan {
         resources = c.decodeLossy([WorkspaceResource].self, forKey: .resources)
         isContinuation = c.decodeTolerant(Bool.self, forKey: .isContinuation) ?? false
         sequenceStep = c.decodeTolerant(SequenceStepRef.self, forKey: .sequenceStep)
+        fixedEnd = c.decodeTolerant(Bool.self, forKey: .fixedEnd) ?? false
     }
 }
 
@@ -1324,7 +1379,7 @@ extension SessionRecord {
 extension SessionState {
     enum CodingKeys: String, CodingKey {
         case plan, startedAt, phase, budget, snoozes, snoozeCounts, quitApps, blocks, quitCounts, foreground, activity, activitySegments, activityTimelineTruncated, activityContinuity, activityContinuityStartedAt, names
-        case seenElapsed, endedAt, focusedTime, pausedAt, pauseReminded
+        case seenElapsed, endedAt, focusedTime, pausedAt, pauseReminded, fixedDeadline
     }
 
     init(from decoder: Decoder) throws {
@@ -1352,5 +1407,6 @@ extension SessionState {
         focusedTime = c.decodeTolerant(TimeInterval.self, forKey: .focusedTime)
         pausedAt = c.decodeTolerant(Date.self, forKey: .pausedAt)
         pauseReminded = c.decodeTolerant(Bool.self, forKey: .pauseReminded) ?? false
+        fixedDeadline = c.decodeTolerant(Date.self, forKey: .fixedDeadline)
     }
 }

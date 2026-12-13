@@ -10,6 +10,34 @@ import Foundation
 import Testing
 @testable import Nidus
 
+/// Review 2026-12-12: after an unexpected exit Nidus can't rewrite the file,
+/// and a widget that first reads it past the end must not keep the old state.
+struct WidgetExpiryTests {
+    private let end = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func aTimedSessionOrBreakPastItsEndReadsAsIdle() {
+        for state in [WidgetSnapshot.State.focusing, .onBreak] {
+            let snapshot = WidgetSnapshot(state: state, goal: "Write", endsAt: end.timeIntervalSince1970,
+                                          setups: [.init(id: "A", name: "Deep work", symbol: "brain")])
+            let later = snapshot.current(at: end.addingTimeInterval(1))
+            #expect(later.state == .idle)
+            #expect(later.endsAt == nil)
+            #expect(later.setups == snapshot.setups, "the setups to start are still there")
+            #expect(snapshot.current(at: end).state == .idle, "at the end itself")
+            #expect(snapshot.current(at: end.addingTimeInterval(-1)) == snapshot, "still running")
+        }
+    }
+
+    @Test func pausedOpenEndedAndIdleAreLeftAlone() {
+        let paused = WidgetSnapshot(state: .paused, goal: "Write", secondsLeft: 600)
+        #expect(paused.current(at: end) == paused)
+        let open = WidgetSnapshot(state: .focusing, goal: "Write")
+        #expect(open.current(at: end) == open, "open-ended: no end to pass")
+        let idle = WidgetSnapshot()
+        #expect(idle.current(at: end) == idle)
+    }
+}
+
 struct WidgetSnapshotTests {
     private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent()

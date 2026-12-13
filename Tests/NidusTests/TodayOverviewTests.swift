@@ -177,3 +177,47 @@ import Testing
         #expect(overview(log([stretch(8, 9, app: "Word")]), categorizer: sorted()).rows(.categories).isEmpty)
     }
 }
+
+/// Review 2026-12-12: a day with only labelled time away is not an empty day.
+@MainActor
+@Suite("Days with only time away")
+struct AwayOnlyDayTests {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Detroit")!
+        return calendar
+    }
+    private func at(_ hour: Double) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 11, day: 4))!.addingTimeInterval(hour * 3600)
+    }
+
+    @Test func thePopoverShowsADayOfOnlyTimeAway() {
+        let bench = AwayLabel(id: "bench", name: "Bench", symbol: "flask", countAs: ActivityCategorizer.workID)
+        var log = ActivityDayLog(day: "2026-11-04")
+        log.label(DateInterval(start: at(9), end: at(9.5)), with: bench)
+        let categorizer = ActivityCategorizer(categories: [], work: FocusCategory.workSeed, awayLabels: [bench])
+        let today = TodayOverview(log: log, sessions: [], live: nil, liveFocused: 0, tracking: true, now: at(15),
+                                  categorizer: categorizer, calendar: calendar)
+        #expect(today.state == .data)
+        #expect(today.atMac == 0)
+        #expect(today.away == 1800)
+        #expect(today.ribbon.away.map(\.name) == ["Bench"])
+        #expect(TodayPopoverPiece.totals(today) == ActivityDuration.string(1800) + " away")
+        #expect(today.categorySplit?.parts.first?.id == ActivityCategorizer.workID, "the widget counts it as Work too")
+    }
+
+    @Test func nothingAtAllIsStillEmpty() {
+        let today = TodayOverview(log: ActivityDayLog(day: "2026-11-04"), sessions: [], live: nil, liveFocused: 0, tracking: true,
+                                  now: at(15), categorizer: ActivityCategorizer(categories: [], work: FocusCategory.workSeed),
+                                  calendar: calendar)
+        #expect(today.state == .empty)
+        #expect(today.away == 0)
+    }
+
+    @Test func theActivityPageKeepsTheLabelsWhenThereIsNoMacTime() {
+        #expect(ActivityPageShape(sessions: 0, hasStretches: false, observed: 0, away: 1) == .awayOnly)
+        #expect(ActivityPageShape(sessions: 0, hasStretches: false, observed: 0, away: 0) == .empty)
+        #expect(ActivityPageShape(sessions: 0, hasStretches: true, observed: 60, away: 1) == .full)
+        #expect(ActivityPageShape(sessions: 1, hasStretches: false, observed: 0, away: 0) == .full)
+    }
+}

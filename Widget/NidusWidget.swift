@@ -55,19 +55,20 @@ struct NidusProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (NidusEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : NidusEntry(date: .now, snapshot: WidgetFile.read()))
+        let now = Date.now
+        completion(context.isPreview ? placeholder(in: context)
+                                     : NidusEntry(date: now, snapshot: WidgetFile.read().current(at: now)))
     }
 
     /// Nidus reloads the widget at every change; the one change it can't
-    /// announce is time running out, so the timeline ends there.
+    /// announce is time running out, so the timeline ends there. A file read
+    /// after that end (Nidus quit unexpectedly) already reads as idle.
     func getTimeline(in context: Context, completion: @escaping (Timeline<NidusEntry>) -> Void) {
-        let snapshot = WidgetFile.read()
-        var entries = [NidusEntry(date: .now, snapshot: snapshot)]
-        if let end = snapshot.endDate, end > .now {
-            var after = snapshot
-            after.state = .idle
-            after.endsAt = nil
-            entries.append(NidusEntry(date: end, snapshot: after))
+        let now = Date.now
+        let snapshot = WidgetFile.read().current(at: now)
+        var entries = [NidusEntry(date: now, snapshot: snapshot)]
+        if let end = snapshot.endDate, end > now {
+            entries.append(NidusEntry(date: end, snapshot: snapshot.current(at: end)))
         }
         completion(Timeline(entries: entries, policy: .never))
     }

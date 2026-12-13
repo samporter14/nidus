@@ -439,6 +439,19 @@ struct AwayRecorderTests {
         rig.recorder.removeAway(id: id, day: "2026-11-04")
         #expect(rig.recorder.today().away == nil)
     }
+
+    /// Review 2026-12-12: a change to an earlier day is counted, so a cache of
+    /// finished days (the week, trends and drift) reads that day again.
+    @Test func changingAnEarlierDayCountsAnEditForThatDayOnly() {
+        let rig = AwayRig(at: "2026-11-05T00:40:00Z")
+        #expect(rig.recorder.pastDayEdits.isEmpty)
+        rig.recorder.labelAway(DateInterval(start: time("2026-11-04T23:30:00Z"), end: time("2026-11-05T00:30:00Z")), with: lunch)
+        #expect(rig.recorder.pastDayEdits == ["2026-11-04": 1], "today is never cached, so it isn't counted")
+        let id = rig.day("2026-11-04")?.awayEntries.first?.id ?? ""
+        rig.recorder.removeAway(id: id, day: "2026-11-04")
+        #expect(rig.recorder.pastDayEdits == ["2026-11-04": 2])
+        #expect(rig.day("2026-11-04")?.away == nil)
+    }
 }
 
 // MARK: - Counting

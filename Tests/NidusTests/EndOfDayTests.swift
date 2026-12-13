@@ -271,6 +271,55 @@ struct EndOfDaySummaryTests {
     }
 }
 
+/// Review 2026-12-12: the card and the Today widget mean the same thing by
+/// Work, every group whose role is Work, not only the built-in Work group.
+@Suite("End of day: Work is every group set to Work")
+struct EndOfDayWorkRoleTests {
+    private let writer = "com.example.Writer"
+
+    private func counted(workTarget: TimeInterval? = nil) -> ActivityCategorizer {
+        var seed = FocusCategory.workSeed
+        seed.dailyTarget = workTarget
+        seed.apps = [BlockedApp(bundleID: "com.work.app", name: "Work app")]
+        let writing = FocusCategory(id: "writing", name: "Writing", symbol: "pencil",
+                                    apps: [BlockedApp(bundleID: writer, name: "Writer")], websites: [], role: .work)
+        return ActivityCategorizer(categories: [writing], work: seed)
+    }
+
+    @Test func aCategorySetToWorkCountsAsWorkOnTheCardAsOnTheWidget() {
+        var log = ActivityDayLog(day: "2026-12-02")
+        log.add(stretch(writer, from: date(2, 9), minutes: 45))
+        let categorizer = counted()
+        let summary = EndOfDay.summary(log: log, categorizer: categorizer, sessions: [], now: date(2, 18), calendar: calendar)
+        let widget = ActivityTodaySummary.build(log: log, categorizer: categorizer, calendar: calendar)
+        #expect(summary.work == 45 * 60)
+        #expect(TimeInterval(widget.work) == summary.work)
+        #expect(summary.longestWork == .init(start: date(2, 9), end: date(2, 9, 45)))
+        #expect(summary.workGroup == nil, "no target, nothing to tell apart")
+    }
+
+    @Test func theTargetLineSaysWhatTheWorkGroupHasWhenOthersAddToWork() {
+        var log = ActivityDayLog(day: "2026-12-02")
+        log.add(stretch(writer, from: date(2, 9), minutes: 45))
+        log.add(stretch("com.work.app", from: date(2, 10), minutes: 60))
+        let summary = EndOfDay.summary(log: log, categorizer: counted(workTarget: 6 * 3600), sessions: [],
+                                       now: date(2, 18), calendar: calendar)
+        #expect(summary.work == 105 * 60)
+        #expect(summary.workGroup == 60 * 60)
+        let line = EndOfDayLines.work(summary)
+        #expect(line.contains("Work group"), "\(line)")
+        #expect(line.hasSuffix("of \(ActivityDuration.string(6 * 3600))"), "\(line)")
+    }
+
+    @Test func aDistractingCategoryStaysOutOfWork() {
+        var log = ActivityDayLog(day: "2026-12-02")
+        log.add(stretch(notes, from: date(2, 9), minutes: 45))
+        let summary = EndOfDay.summary(log: log, categorizer: categorizer(), sessions: [], now: date(2, 18), calendar: calendar)
+        #expect(summary.work == 0)
+        #expect(summary.longestWork == nil)
+    }
+}
+
 @Suite("End of day: tomorrow's first step")
 struct EndOfDayNoteTests {
     @Test func theStepBecomesANoteWithTheEndOfDayGoalAndNoEntry() throws {

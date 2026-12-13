@@ -753,6 +753,30 @@ struct ActivityDayStoreTests {
         #expect(lines(ActivityExport.csv(logs: [log], sessions: [session], calendar: calendar)).count == 2)
     }
 
+    /// Review 2026-12-12: all-day recording covered only the last ten
+    /// minutes of a 20-minute session. Activity counts 20 minutes; so does
+    /// the detailed CSV, from the session's own timeline for the first ten.
+    @Test func aSessionPartlyInTheDailyRecordExportsWhatTheRecordMissed() {
+        var log = ActivityDayLog(day: ActivityDayLog.key(for: start, calendar: calendar))
+        log.add(FocusActivitySegment(start: start.addingTimeInterval(600), end: start.addingTimeInterval(1200),
+                                     appID: "w", appName: "Word"))
+        var session = SessionEntry(start: start, end: start.addingTimeInterval(1200), focused: 1200, planned: nil,
+                                   outcome: .completed, goal: "Draft")
+        session.activitySegments = [FocusActivitySegment(start: start, end: start.addingTimeInterval(1200), appID: "w", appName: "Word")]
+        session.activityTimelineTruncated = false
+        let rows = lines(ActivityExport.csv(logs: [log], sessions: [session], calendar: calendar)).dropFirst()
+        let seconds = rows.compactMap { row -> Double? in
+            let fields = row.split(separator: ",", omittingEmptySubsequences: false)
+            return Double(fields[10])
+        }
+        #expect(seconds.reduce(0, +) == 1200)
+        #expect(rows.count == 2)
+        #expect(rows.first?.contains(",true,,Draft,600.0") == true)
+        #expect(rows.first?.contains(",session,") == true)
+        let scope = ActivityScope(logs: [log], sessions: [session], calendar: calendar)
+        #expect(scope.totals.observed == seconds.reduce(0, +), "the same seconds as Activity")
+    }
+
     @Test func hiddenAppsLeaveAViewOfTheDayButNotItsFile() {
         var log = ActivityDayLog(day: "2026-11-04")
         log.add(FocusActivitySegment(start: start, end: start.addingTimeInterval(60), appID: "a", appName: "A"))

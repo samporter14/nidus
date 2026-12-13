@@ -16,6 +16,9 @@ set -euo pipefail
 DIR="${NIDUS_INSTALL_DIR:-/Applications}"
 APP="$DIR/Nidus.app"
 URL="https://github.com/samporter14/nidus/releases/latest/download/Nidus.zip"
+# What a real Nidus says it is (Resources/Info.plist).
+BUNDLE_ID="local.sam.nidus"
+EXECUTABLE="Nidus"
 
 if [[ "$(uname -m)" != arm64 ]]; then
     echo "Nidus needs a Mac with Apple silicon (M1 or later)." >&2
@@ -26,13 +29,60 @@ if (( $(sw_vers -productVersion | cut -d. -f1) < 27 )); then
     exit 1
 fi
 
+# A copy of Nidus is whole: its Info.plist names Nidus's bundle identifier
+# and executable, that executable is there, runs on Apple silicon, and the
+# signature over all of it checks out.
+plist_value() {
+    /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null
+}
+is_nidus() {
+    local app="$1"
+    local exe="$app/Contents/MacOS/$EXECUTABLE"
+    [[ -d "$app" && -f "$app/Contents/Info.plist" ]] || return 1
+    [[ "$(plist_value "$app" CFBundleIdentifier)" == "$BUNDLE_ID" ]] || return 1
+    [[ "$(plist_value "$app" CFBundleExecutable)" == "$EXECUTABLE" ]] || return 1
+    [[ -f "$exe" && -x "$exe" ]] || return 1
+    [[ "$(/usr/bin/file -b "$exe")" == *arm64* ]] || return 1
+    /usr/bin/codesign --verify --strict "$app" 2>/dev/null || return 1
+}
+
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+# The update is staged beside the installed copy (same volume, so moving it
+# in is one rename), and the installed copy is kept aside until the new one
+# is in place and checks out. Anything that stops this script part way puts
+# the old copy back.
+STAGE="$DIR/.Nidus.app.update-$$"
+BACKUP="$DIR/.Nidus.app.previous-$$"
+cleanup() {
+    rm -rf "$TMP" "$STAGE"
+    if [[ -d "$BACKUP" ]]; then
+        if [[ ! -e "$APP" ]]; then
+            mv "$BACKUP" "$APP" && echo "Your previous Nidus was put back." >&2
+        else
+            rm -rf "$BACKUP"
+        fi
+    fi
+}
+trap cleanup EXIT
+# Interrupted (^C, a closed Terminal): exit, so cleanup runs.
+trap 'exit 1' INT TERM HUP
 echo "Downloading Nidus…"
 curl -fsSL "$URL" -o "$TMP/Nidus.zip"
 ditto -x -k "$TMP/Nidus.zip" "$TMP"
-if [[ ! -d "$TMP/Nidus.app" ]]; then
-    echo "The download didn't contain Nidus.app. Try again later." >&2
+if ! is_nidus "$TMP/Nidus.app"; then
+    echo "The download isn't a complete, signed Nidus.app. Nothing was changed. Try again later." >&2
+    exit 1
+fi
+# Never replace an app that only shares the name.
+if [[ -e "$APP" && "$(plist_value "$APP" CFBundleIdentifier)" != "$BUNDLE_ID" ]]; then
+    echo "$APP isn't Nidus (its bundle identifier differs). Move it aside, then run this again." >&2
+    exit 1
+fi
+mkdir -p "$DIR"
+rm -rf "$STAGE"
+ditto "$TMP/Nidus.app" "$STAGE"
+if ! is_nidus "$STAGE"; then
+    echo "Nidus couldn't be copied into $DIR. Nothing was changed." >&2
     exit 1
 fi
 
@@ -62,8 +112,19 @@ if [[ -n "$(target_pids)" ]]; then
     fi
 fi
 
-rm -rf "$APP"
-mv "$TMP/Nidus.app" "$APP"
+# Swap: the installed copy aside, the staged one in, and the old one gone
+# only once the new one checks out where it now lives.
+if [[ -e "$APP" ]]; then
+    mv "$APP" "$BACKUP"
+fi
+if mv "$STAGE" "$APP" && is_nidus "$APP"; then
+    rm -rf "$BACKUP"
+else
+    echo "The new Nidus didn't install." >&2
+    rm -rf "$APP"
+    # cleanup (on exit) puts the previous copy back.
+    exit 1
+fi
 echo "Installed Nidus $(defaults read "$APP/Contents/Info" CFBundleShortVersionString) in $DIR."
 if [[ -z "${NIDUS_INSTALL_DIR:-}" ]]; then
     open "$APP"
