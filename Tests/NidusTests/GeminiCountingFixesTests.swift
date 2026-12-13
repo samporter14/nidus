@@ -129,4 +129,24 @@ import Testing
         let nothing = ActivityRibbon(stretches: [], sessions: [], day: day, now: date("2026-11-04T12:00:00Z"), calendar: utc)
         #expect(nothing.trackIsEmpty)
     }
+
+    // MARK: "Where were you?" after a night away (D12)
+
+    @Test func aNightAwayIsNotAskedAbout() {
+        // Locked at 7:50 PM, back at 9 AM: inside the asking hours by its start.
+        let night = DateInterval(start: date("2026-11-04T19:50:00Z"), end: date("2026-11-05T09:00:00Z"))
+        #expect(!ActivityAway.shouldAsk(gap: night, thresholdMinutes: 15, hours: AwayAskingHours(), tracking: true, calendar: utc))
+        let afternoon = DateInterval(start: date("2026-11-04T13:00:00Z"), duration: 3 * 3600)
+        #expect(ActivityAway.shouldAsk(gap: afternoon, thresholdMinutes: 15, hours: AwayAskingHours(), tracking: true, calendar: utc))
+    }
+
+    @Test func aGapAcrossMidnightNamesBothDays() {
+        let gap = DateInterval(start: date("2026-11-04T22:40:00Z"), end: date("2026-11-05T07:10:00Z"))
+        let text = AwayCardText.times(gap, calendar: utc)
+        let weekday = Date.FormatStyle(calendar: utc, timeZone: utc.timeZone).weekday(.abbreviated)
+        #expect(text.contains(gap.start.formatted(weekday)) && text.contains(gap.end.formatted(weekday)))
+        let sameDay = AwayCardText.times(DateInterval(start: date("2026-11-04T10:12:00Z"), end: date("2026-11-04T10:59:00Z")),
+                                         calendar: utc)
+        #expect(!sameDay.contains(gap.start.formatted(weekday)), "A gap inside one day shows times alone")
+    }
 }

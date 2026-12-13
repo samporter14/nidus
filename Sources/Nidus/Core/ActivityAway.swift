@@ -119,18 +119,23 @@ enum ActivityAway {
     /// A gap held back by a strict session is still asked about after it,
     /// if it ended less than this long ago.
     static let holdLimit: TimeInterval = 4 * 3600
+    /// A gap longer than this is a night or a weekend away, not something to
+    /// label from a card: it is never asked about (the ribbon can still
+    /// label it).
+    static let longestAsked: TimeInterval = 12 * 3600
     /// A calendar event covering at least this share of a gap names it.
     static let coverShare = 0.5
 
     // MARK: Asking
 
     /// Whether a gap that just ended deserves the card: asking is on, the gap
-    /// is at least the threshold, it started inside the asking hours and
-    /// all-day tracking is on. A strict session is the caller's to judge.
+    /// is at least the threshold and at most `longestAsked`, it started
+    /// inside the asking hours and all-day tracking is on. A strict session
+    /// is the caller's to judge.
     static func shouldAsk(gap: DateInterval, thresholdMinutes: Int, hours: AwayAskingHours, tracking: Bool,
                           calendar: Calendar) -> Bool {
         guard tracking, thresholdMinutes > 0 else { return false }
-        guard gap.duration >= TimeInterval(thresholdMinutes) * 60 else { return false }
+        guard gap.duration >= TimeInterval(thresholdMinutes) * 60, gap.duration <= longestAsked else { return false }
         return hours.contains(gap.start, calendar: calendar)
     }
 
