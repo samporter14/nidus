@@ -156,6 +156,10 @@ and the categories to block, and press Start. Until the session ends:
   query strings or fragments), in one file a day on your Mac for 90 days. You
   can keep websites as domains only, turn it off, exclude apps, pause it for
   an hour or clear it. [More on what it records](docs/activity.md).
+  **Search** finds a page, document, project or session goal across the days
+  kept ("which paper was I reading Tuesday?"), and **Export lab log** writes a
+  day as Markdown for your notebook: sessions, categories, top documents with
+  links, projects and time away.
   **Time away** (0.8.0): time away from the Mac can be given a name, with
   labels you choose (Bench, Meeting, Seminar and Lunch to begin with): click
   an empty gap on the day in Activity. Each label counts as Work, as one of
