@@ -85,7 +85,12 @@ extension SessionRequest {
         // next session would only run again past the time it was meant to
         // stop at. Settled in the plan, so a break with rules never begins
         // (quitting apps, moving tabs) only to be called off a moment later.
-        if hasFixedEnd || fromMeeting { plan.breakLength = 0 }
+        // The same fixed end is kept across sleep, a lock, a pause and a
+        // relaunch: the session never runs past it (SessionPlan.fixedEnd).
+        if hasFixedEnd || fromMeeting {
+            plan.breakLength = 0
+            plan.fixedEnd = true
+        }
         return ResolvedSession(plan: plan, endsAtMeeting: fromMeeting)
     }
 

@@ -387,3 +387,97 @@ struct OpenEndedRelaunchTests {
         #expect(final.endedAt == final.startedAt.addingTimeInterval(7200), "the last checkpoint, two hours in")
     }
 }
+
+/// Review 2026-12-12: "Until next meeting" after ten minutes of a 30-minute
+/// timer and 25 minutes asleep resumed with 20 minutes left, five past the
+/// meeting. A fixed end is a time, not a length: sleep, a lock, a pause or a
+/// relaunch never carries the session past it. An ordinary length still
+/// waits out a pause (SleepTests).
+@MainActor
+struct FixedEndTests {
+    private func meeting(_ minutes: Double = 30) -> SessionPlan {
+        var plan = plan(minutes)
+        plan.fixedEnd = true
+        return plan
+    }
+
+    @Test func sleepingPastTheMeetingEndsTheSessionOnWake() throws {
+        let h = Harness()
+        h.engine.start(meeting())
+        h.clock.advance(10 * minute)
+        h.engine.systemWillSleep()
+        h.clock.advance(25 * minute)
+        h.engine.systemDidWake()
+        #expect(h.engine.session == nil)
+        guard case .ended(let reason, let final)? = h.events.last else { Issue.record("not ended"); return }
+        #expect(reason == .completed)
+        #expect(final.focusedTime == 10 * minute, "asleep is not focus")
+    }
+
+    @Test func aShortSleepResumesTowardTheSameEnd() {
+        let h = Harness()
+        h.engine.start(meeting())
+        h.clock.advance(10 * minute)
+        h.engine.systemWillSleep()
+        h.clock.advance(5 * minute)
+        h.engine.systemDidWake()
+        #expect(h.engine.isRunning)
+        #expect(h.engine.remaining == 15 * minute)
+        #expect(h.engine.elapsed == 10 * minute)
+    }
+
+    @Test func aPauseTheUserChoseDoesNotPushTheEndEither() {
+        let h = Harness()
+        h.engine.start(meeting())
+        h.engine.pause()
+        h.clock.advance(40 * minute)
+        h.engine.tick()
+        #expect(h.engine.session == nil, "the meeting has started")
+    }
+
+    @Test func aRelaunchAfterSleepingPastItEndsAtTheMeeting() throws {
+        let h = Harness()
+        let start = h.clock.now
+        h.engine.start(meeting())
+        h.engine.systemWillSleep()
+        h.clock.advance(60 * minute)
+        let (engine, events) = h.relaunch()
+        #expect(engine.session == nil)
+        guard case .ended(let reason, let final)? = events.last else { Issue.record("not ended"); return }
+        #expect(reason == .expiredWhileAway)
+        #expect(final.endedAt == start.addingTimeInterval(30 * minute))
+    }
+
+    @Test func extendingMovesTheFixedEnd() {
+        let h = Harness()
+        h.engine.start(meeting())
+        h.engine.extend(by: 10 * minute)
+        h.engine.systemWillSleep()
+        h.clock.advance(35 * minute)
+        h.engine.systemDidWake()
+        #expect(h.engine.remaining == 5 * minute)
+    }
+
+    @Test func anOrdinaryLengthStillWaitsOutASleep() {
+        let h = Harness()
+        h.engine.start(plan(30))
+        h.clock.advance(10 * minute)
+        h.engine.systemWillSleep()
+        h.clock.advance(25 * minute)
+        h.engine.systemDidWake()
+        #expect(h.engine.remaining == 20 * minute)
+    }
+
+    @Test func aFixedEndIsResolvedFromTheRequestAndSaved() throws {
+        let defaults = StartDefaults(mode: .block, selectedCategoryIDs: ["social"],
+                                     categories: [FocusCategory(id: "social", name: "Social", symbol: "person.2", apps: [], websites: ["x.com"])])
+        let scheduled = try #require(SessionRequest(goal: "", hasFixedEnd: true).resolved(with: defaults, length: { (30, false) }))
+        #expect(scheduled.plan.fixedEnd)
+        let meeting = try #require(SessionRequest(goal: "").resolved(with: defaults, length: { (30, true) }))
+        #expect(meeting.plan.fixedEnd)
+        let plain = try #require(SessionRequest(goal: "", minutes: 30).resolved(with: defaults, length: { (30, false) }))
+        #expect(!plain.plan.fixedEnd)
+        let data = try JSONEncoder().encode(scheduled.plan)
+        #expect(try JSONDecoder().decode(SessionPlan.self, from: data).fixedEnd)
+    }
+}
