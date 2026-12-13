@@ -164,6 +164,10 @@ enum SettingsJumpIndex {
             .init("lab-log", "Export lab log", page: NidusModel.activitySearchPageID, section: "Search",
                   pageTitle: "Search activity",
                   ["lab log", "markdown", "daily log", "notebook", "journal", "day summary", "export day"]),
+            .init("work-review", "Review Work", page: NidusModel.workReviewPageID, section: "Review",
+                  pageTitle: "Review Work",
+                  ["review work", "what counts as work", "count as", "why is this work", "saved choices",
+                   "reclassify", "change category", "undo"]),
 
             // Stats
             .init("stats", "Stats", page: SettingsTab.stats.pageID,

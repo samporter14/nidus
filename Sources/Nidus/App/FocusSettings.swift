@@ -33,6 +33,7 @@ extension NidusModel {
         if let page = makeSchedulesPage(id: id) { return page }
         if let page = makeProjectsPage(id: id) { return page }
         if id == Self.activitySearchPageID { return AnyView(ActivitySearchPage(model: self)) }
+        if id == Self.workReviewPageID { return AnyView(ActivityWorkReviewPage(model: self)) }
         if let key = Self.activityDay(fromPageID: id), let day = ActivitySearch.date(ofDay: key, calendar: .current) {
             return AnyView(FocusActivityPage(model: self, initialDay: day))
         }

@@ -160,6 +160,9 @@ and the categories to block, and press Start. Until the session ends:
   kept ("which paper was I reading Tuesday?"), and **Export lab log** writes a
   day as Markdown for your notebook: sessions, categories, top documents with
   links, projects and time away.
+  **Review Work** lists what counted as Work and the rule behind each line,
+  previews the new Work total before you change one, keeps an Undo, and lists
+  every saved Count as choice.
   **Time away** (0.8.0): time away from the Mac can be given a name, with
   labels you choose (Bench, Meeting, Seminar and Lunch to begin with): click
   an empty gap on the day in Activity. Each label counts as Work, as one of

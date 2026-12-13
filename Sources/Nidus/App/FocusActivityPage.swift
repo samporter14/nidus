@@ -912,6 +912,20 @@ struct FocusActivityPage: View {
                         categoryFilter = item.id
                         listKind = .apps
                     }
+                    .contextMenu {
+                        if ActivityWorkReview.isWork(item.id, using: displayedCategorizer) {
+                            Button("\(model.workReviewTitle)\u{2026}", action: model.openWorkReview)
+                        }
+                    }
+                }
+                if categories.contains(where: { ActivityWorkReview.isWork($0.id, using: displayedCategorizer) }) {
+                    Button("\(model.workReviewTitle)\u{2026}", action: model.openWorkReview)
+                        .buttonStyle(.plain)
+                        .font(.solanum(.caption, weight: .medium))
+                        .foregroundStyle(Solanum.clayText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 3)
+                        .help("What counted as \(model.workGroup.name), why, and every saved choice")
                 }
             } else {
                 ForEach(Array(rows.prefix(limit).enumerated()), id: \.element.id) { index, row in
@@ -969,6 +983,12 @@ struct FocusActivityPage: View {
             .buttonStyle(.plain)
             .help("Show everything again")
             .accessibilityLabel("Clear the \(label.name) filter")
+            if ActivityWorkReview.isWork(id, using: displayedCategorizer) {
+                Button("Review", action: model.openWorkReview)
+                    .buttonStyle(.borderless)
+                    .font(.solanum(.caption, weight: .medium))
+                    .help("What counted as \(model.workGroup.name), why, and how to change it")
+            }
             Text("Figures above cover everything.")
                 .font(.solanum(.caption))
                 .foregroundStyle(Solanum.inkMuted)

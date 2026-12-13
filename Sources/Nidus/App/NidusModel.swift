@@ -28,6 +28,9 @@ final class NidusModel: NSObject, ObservableObject {
     /// The drift-to-block offer (DriftBlockSuggestion.swift), its last
     /// computation and the day digests it reads.
     @Published var driftSuggestion: DriftBlockSuggestion?
+    /// The last Count as change, for its Undo (ActivityWorkReviewPage.swift):
+    /// shown by the Sort card and Review Work until another change or Undo.
+    @Published var countAsUndo: CountAsUndo?
     var driftComputedAt: Date?
     let driftDigests = ActivityDigestCache()
     /// A widget only needs a few setup labels, not decoded workspaces per tick.
@@ -880,8 +883,14 @@ extension NidusModel {
         }
         var overrides = activityOverrides
         let name = appName ?? appID.flatMap(Self.installedAppName)
+        let subject = ActivityOverrides.subject(appID: appID, site: site, url: url)
+        let previous = subject.flatMap { overrides[$0] }
         guard overrides.set(target, appID: appID, appName: name, site: site, url: url) else { return }
         activityOverrides = overrides
+        if let subject {
+            countAsUndo = CountAsUndo(subject: subject, previous: previous,
+                                      name: overrides[subject]?.name ?? name ?? subject.key, group: target)
+        }
     }
 
     /// The same for a subject the Sort card names directly: a whole domain or
@@ -891,8 +900,10 @@ extension NidusModel {
             return
         }
         var overrides = activityOverrides
+        let previous = overrides[subject]
         overrides.set(target, subject: subject, name: name)
         activityOverrides = overrides
+        countAsUndo = CountAsUndo(subject: subject, previous: previous, name: name, group: target)
     }
 
     func removeActivityOverride(_ subject: ActivityOverrides.Subject) {

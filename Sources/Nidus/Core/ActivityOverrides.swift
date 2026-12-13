@@ -58,6 +58,9 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
     struct Entry: Codable, Equatable, Sendable {
         var group: ActivityGroup
         var name: String
+        /// When it was chosen, for Review Work's "Recently changed". nil in
+        /// what 0.8.4 and earlier saved, which kept only a name and a group.
+        var savedAt: Date? = nil
     }
 
     /// Browser time with no readable website behind it, counted as a bucket of
@@ -93,6 +96,18 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
         /// (ActivityProjectTitle), across Xcode, VS Code, Cursor and the
         /// terminals. 0.7.2.
         case project(String)
+
+        /// What a search matches besides the name: the bundle id, host,
+        /// domain, bucket or project.
+        var key: String {
+            switch self {
+            case .app(let id): return id
+            case .site(let host): return host
+            case .domain(let domain): return domain
+            case .page(let page): return page.rawValue
+            case .project(let name): return name
+            }
+        }
     }
 
     var apps: [String: Entry] = [:]
@@ -152,17 +167,50 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
             .map { (subject: $0.0, entry: $0.1) }
     }
 
+    /// Every override whose name or key holds each word of `query` (case and
+    /// accents ignored), A to Z by name. An empty query keeps everything.
+    func items(matching query: String) -> [(subject: Subject, entry: Entry)] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return items }
+        return items.filter { item in
+            let text = item.entry.name + " " + item.subject.key
+            return words.allSatisfy { text.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+        }
+    }
+
     // MARK: Editing
+
+    /// The saved choice for one subject, nil when there is none.
+    subscript(_ subject: Subject) -> Entry? {
+        get {
+            switch subject {
+            case .app(let id): return apps[id]
+            case .site(let host): return sites[host]
+            case .domain(let domain): return domains[domain]
+            case .page(let page): return pages[page.rawValue]
+            case .project(let name): return projects[name]
+            }
+        }
+        set {
+            switch subject {
+            case .app(let id): apps[id] = newValue
+            case .site(let host): sites[host] = newValue
+            case .domain(let domain): domains[domain] = newValue
+            case .page(let page): pages[page.rawValue] = newValue
+            case .project(let name): projects[name] = newValue
+            }
+        }
+    }
 
     /// Stores an override for the stretch's website, else its app. An
     /// explicit `.uncategorized` is stored too, so it wins over a list that
     /// holds the item. Returns false when there is nothing to name.
     @discardableResult
     mutating func set(_ group: ActivityGroup, appID: String?, appName: String? = nil,
-                      site: String?, url: String? = nil) -> Bool {
+                      site: String?, url: String? = nil, now: Date = Date()) -> Bool {
         switch Self.subject(appID: appID, site: site, url: url) {
-        case .site(let host)?: sites[host] = Entry(group: group, name: host)
-        case .app(let id)?: apps[id] = Entry(group: group, name: appName ?? id)
+        case .site(let host)?: sites[host] = Entry(group: group, name: host, savedAt: now)
+        case .app(let id)?: apps[id] = Entry(group: group, name: appName ?? id, savedAt: now)
         case .domain?, .page?, .project?, nil: return false
         }
         return true
@@ -170,25 +218,12 @@ struct ActivityOverrides: Codable, Equatable, Sendable {
 
     /// Stores an override for an explicit subject, as the Sort card does for
     /// a whole domain or a bucket of browser pages.
-    mutating func set(_ group: ActivityGroup, subject: Subject, name: String) {
-        let entry = Entry(group: group, name: name)
-        switch subject {
-        case .app(let id): apps[id] = entry
-        case .site(let host): sites[host] = entry
-        case .domain(let domain): domains[domain] = entry
-        case .page(let page): pages[page.rawValue] = entry
-        case .project(let name): projects[name] = entry
-        }
+    mutating func set(_ group: ActivityGroup, subject: Subject, name: String, now: Date = Date()) {
+        self[subject] = Entry(group: group, name: name, savedAt: now)
     }
 
     mutating func remove(_ subject: Subject) {
-        switch subject {
-        case .app(let id): apps[id] = nil
-        case .site(let host): sites[host] = nil
-        case .domain(let domain): domains[domain] = nil
-        case .page(let page): pages[page.rawValue] = nil
-        case .project(let name): projects[name] = nil
-        }
+        self[subject] = nil
     }
 
     /// Drops what points at a category that is gone. A preset deleted and
