@@ -543,6 +543,9 @@ enum HistoryExport {
     /// quote or a line break, with quotes doubled. Scalars, not characters:
     /// Swift reads CR LF as one character that equals neither.
     static func field(_ value: String) -> String {
+        // A goal can come from a link (`goal==1+1`): a spreadsheet must show
+        // it as text, never run it as a formula.
+        let value = ActivityExport.neutralized(value)
         let needsQuotes = value.unicodeScalars.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
         guard needsQuotes else { return value }
         return "\"" + value.replacingOccurrences(of: "\"", with: "\"\"") + "\""

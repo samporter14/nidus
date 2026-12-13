@@ -1315,6 +1315,20 @@ final class SessionEngine {
 // being dropped.
 
 extension SessionPlan {
+    /// The plan as a `nidus://` link may start it: no documents or pages
+    /// opened, no apps launched, no Shortcuts run. Any web page can open a
+    /// link, so a link only ever blocks.
+    var withoutSideEffects: SessionPlan {
+        var plan = self
+        plan.resources = []
+        plan.launchApps = []
+        plan.startShortcut = nil
+        plan.endShortcut = nil
+        return plan
+    }
+}
+
+extension SessionPlan {
     enum CodingKeys: String, CodingKey {
         case goal, duration, mode, apps, websites, reopensQuitApps, launchApps, startShortcut, endShortcut, strict
         case setupID, projectID, projectName, breakLength, breakRules, websiteExceptions, resources

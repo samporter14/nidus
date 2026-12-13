@@ -492,7 +492,7 @@ struct PathBlockPageTests {
         #expect(shown.title == "youtube.com/shorts is blocked")
         #expect(shown.snoozeText == "Snooze for 3 minutes")
         #expect(!shown.snoozeHidden)
-        #expect(shown.snoozeHref == "nidus://snooze?site=youtube.com%2Fshorts")
+        #expect(shown.snoozeHref.hasPrefix("nidus://snooze?site=youtube.com%2Fshorts&k="))
         #expect(shown.goal == "Write" && !shown.goalHidden)
     }
 
@@ -501,14 +501,14 @@ struct PathBlockPageTests {
         let shown = try Self.show(query: String(url[url.firstIndex(of: "?")!...]))
         #expect(shown.text == "youtube.com is blocked until your session ends.")
         #expect(shown.snoozeText == "Snooze for 1 minute")
-        #expect(shown.snoozeHref == "nidus://snooze?site=youtube.com")
+        #expect(shown.snoozeHref.hasPrefix("nidus://snooze?site=youtube.com&k="))
         #expect(shown.goalHidden)
     }
 
     @Test func withNoKeyThePageFallsBackToTheSiteWithoutWWW() throws {
         let shown = try Self.show(query: "?g=&m=3&s=&u=" + "https%3A%2F%2FWWW.Example.com%2Fa%2Fb")
         #expect(shown.text == "example.com is blocked until your session ends.")
-        #expect(shown.snoozeHref == "nidus://snooze?site=example.com")
+        #expect(shown.snoozeHref.hasPrefix("nidus://snooze?site=example.com&k="))
     }
 
     @Test func aStrictSessionHasNoSnoozeAndALostAddressChangesNothing() throws {

@@ -103,10 +103,15 @@ enum ActivityExport {
         return lines.joined(separator: "\r\n") + "\r\n"
     }
 
+    /// A leading apostrophe on text a spreadsheet would read as a formula.
+    static func neutralized(_ text: String) -> String {
+        let first = text.drop(while: { $0.isWhitespace }).first
+        return first.map({ "=+-@".contains($0) }) == true ? "'" + text : text
+    }
+
     /// RFC 4180 quoting plus a leading apostrophe for spreadsheet formulas.
     private static func field(_ text: String) -> String {
-        let first = text.drop(while: { $0.isWhitespace }).first
-        let safe = first.map({ "=+-@".contains($0) }) == true ? "'" + text : text
+        let safe = neutralized(text)
         // By byte: CRLF is one Character, equal to neither "\n" nor "\r".
         if safe.utf8.contains(where: { $0 == 0x2C || $0 == 0x22 || $0 == 0x0A || $0 == 0x0D }) {
             return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
