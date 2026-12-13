@@ -126,14 +126,14 @@ struct ActivityCountAsMenu: View {
 
     /// Work, the categories and Uncategorized, with a checkmark on `current`.
     @ViewBuilder
-    private func choices(current: ActivityGroup, choose: @escaping (ActivityGroup) -> Void) -> some View {
+    private func choices(current: ActivityGroup, choose: @escaping @MainActor (ActivityGroup) -> Void) -> some View {
         choice(model.workGroup.name, .work, current, choose)
         ForEach(model.categories) { choice($0.name, .category($0.id), current, choose) }
         choice(ActivityCategorizer.uncategorizedName, .uncategorized, current, choose)
     }
 
     private func choice(_ name: String, _ group: ActivityGroup, _ current: ActivityGroup,
-                        _ choose: @escaping (ActivityGroup) -> Void) -> some View {
+                        _ choose: @escaping @MainActor (ActivityGroup) -> Void) -> some View {
         Toggle(name, isOn: Binding(get: { current == group }, set: { _ in choose(group) }))
     }
 
