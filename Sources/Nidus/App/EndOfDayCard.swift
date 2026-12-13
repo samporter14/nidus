@@ -165,10 +165,14 @@ enum EndOfDayLines {
     static func title(_ summary: EndOfDaySummary) -> String { "Today: \(ActivityDuration.string(summary.total))" }
 
     /// "Work 5 hr 12 min of 6 hr", or "Work 5 hr 12 min" with no target.
+    /// The target is the Work group's own; when another category set to
+    /// Work adds to the total, the line says how much of the target the
+    /// Work group has: "Work 5 hr 12 min \u{00B7} Work group 4 hr of 6 hr".
     static func work(_ summary: EndOfDaySummary) -> String {
         let done = "Work \(ActivityDuration.string(summary.work))"
         guard let target = summary.workTarget else { return done }
-        return "\(done) of \(ActivityDuration.string(target))"
+        guard let group = summary.workGroup else { return "\(done) of \(ActivityDuration.string(target))" }
+        return "\(done) \u{00B7} Work group \(ActivityDuration.string(group)) of \(ActivityDuration.string(target))"
     }
 
     /// "Longest Work stretch 1 hr 35 min \u{00B7} 9:10\u{2013}10:45 AM"; nil when there was none.
