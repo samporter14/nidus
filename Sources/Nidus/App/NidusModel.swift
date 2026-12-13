@@ -382,7 +382,10 @@ final class NidusModel: NSObject, ObservableObject {
     /// The shortcut: ends a running session, or starts the last one again.
     /// A strict session is ended only from the popover, and a break's
     /// session starts at once.
-    func toggleSession() {
+    /// `fromLink`: a `nidus://toggle` link, which any web page can open. The
+    /// last session starts again without its documents, pages, apps to open
+    /// or Shortcuts, as a start link would (FocusOutside.swift).
+    func toggleSession(fromLink: Bool = false) {
         guard let controller else { return }
         if isActive, isStrict {
             presentStrictHUD()
@@ -391,9 +394,11 @@ final class NidusModel: NSObject, ObservableObject {
         } else if isOnBreak {
             skipBreak()
         } else if let last = controller.engine.lastPlan {
-            controller.start(withCurrentProject(last))
+            controller.start(withCurrentProject(fromLink ? last.withoutSideEffects : last))
             host?.feedback.play(.success)
-            askBrowsersNeedingConsent()
+            if !fromLink { askBrowsersNeedingConsent() }
+        } else if fromLink {
+            startFromLink(NidusLink.Start())
         } else {
             startSession()
         }
@@ -1093,7 +1098,7 @@ extension NidusModel {
 
     /// Recount only when history or its calendar day changes, not each tick.
     var stats: FocusStats {
-        historySummaryCache.stats(version: controller?.historyVersion ?? 0,
+        historySummaryCache.stats(version: controller?.historyVersion ?? 0, excluded: activityExcludedApps,
                                   sessions: controller?.history.sessions ?? [])
     }
 

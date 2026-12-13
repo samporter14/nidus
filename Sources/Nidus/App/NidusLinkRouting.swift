@@ -20,11 +20,30 @@ extension NidusModel {
             return
         }
         switch NidusLink.parse(url) {
+        case .success(.snooze) where !Self.carriesBlockPageToken(url, in: inbox?.directory):
+            // Any web page can open a nidus:// link; only the block page knows
+            // the token, so only its Snooze lets a site through.
+            host?.log.notice("ignored snooze link: not from the block page")
         case .success(let link):
             route(link)
         case .failure(let rejection):
             host?.log.notice("ignored link: \(rejection.description, privacy: .public)")
         }
+    }
+
+    /// The session's own rule for a snoozed site. A link names the site
+    /// without `www.`, while a rule saved by an older version may still have
+    /// it: snoozing `reddit.com` must lift `www.reddit.com`.
+    nonisolated static func snoozeKey(_ site: String, in websites: [String]) -> String {
+        websites.contains(site) || !websites.contains("www." + site) ? site : "www." + site
+    }
+
+    /// Whether a link carries the block page's token as `k`.
+    nonisolated static func carriesBlockPageToken(_ url: URL, in directory: URL?) -> Bool {
+        guard let directory,
+              let token = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                  .first(where: { $0.name == "k" })?.value else { return false }
+        return InboxSaveToken.matches(token, in: directory)
     }
 
     func route(_ link: NidusLink) {
@@ -36,7 +55,7 @@ extension NidusModel {
                 return
             }
             // Through the pause, if one is set: the page can't skip it.
-            requestSnooze(site)
+            requestSnooze(Self.snoozeKey(site, in: engine?.session?.plan.websites ?? []))
         case .save(let url, let token):
             saveFromLink(url: url, token: token)
         case .start(let start):
@@ -44,7 +63,7 @@ extension NidusModel {
         case .end:
             endFromOutside()
         case .toggle:
-            toggleFromOutside()
+            toggleFromOutside(fromLink: true)
         case .popover:
             showPopover()
         }
@@ -68,7 +87,7 @@ extension NidusModel {
         }
     }
 
-    private func startFromLink(_ start: NidusLink.Start) {
+    func startFromLink(_ start: NidusLink.Start) {
         // A saved setup first, then the link's own parameters over it; the
         // same rules as Shortcuts and the JSON command (FocusOutside.swift).
         switch outsideRequest(start, fromLink: true) {
@@ -76,6 +95,8 @@ extension NidusModel {
             host?.log.notice("ignored start link: no setup by that name or id")
         case .failure(.setupAmbiguous):
             host?.log.notice("ignored start link: more than one setup has that name")
+        case .failure(.notFromALink):
+            host?.log.notice("ignored start link: links can't ask for strict mode or an allow list")
         case .failure(.noMatchingCategory):
             let names = (start.categories ?? []).joined(separator: ", ")
             host?.log.notice("ignored start link: no category matches \(names, privacy: .public)")

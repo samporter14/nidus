@@ -150,7 +150,11 @@ extension NidusModel {
     /// Whether the idle popover offers it now. Never while a setup is open
     /// in the composer, and re-checked against the current selection.
     func offersDriftSuggestion() -> Bool {
-        guard recordsHistory, setupDraft == nil, let suggestion = driftSuggestion else { return false }
+        // Block mode only: in an allow list, adding the site would let it
+        // through. A site that isn't a web address (a service's name) can't
+        // be a rule.
+        guard recordsHistory, setupDraft == nil, composerMode == .block, let suggestion = driftSuggestion,
+              suggestion.item.kind == .app || FocusCategory.domain(from: suggestion.item.value) != nil else { return false }
         let apps = Set(composerCategories.flatMap { $0.apps.map(\.bundleID) })
         return !DriftBlockSuggester.isBlocked(suggestion.item, apps: apps, websites: composerCategories.flatMap(\.websites))
     }

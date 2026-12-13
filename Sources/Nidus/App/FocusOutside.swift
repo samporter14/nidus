@@ -159,6 +159,10 @@ enum OutsideStartProblem: Error, Equatable, Sendable {
     case setupAmbiguous
     /// Categories were named, and none of them is one of yours.
     case noMatchingCategory
+    /// A `nidus://` link asked for strict mode or an allow list. Any web page
+    /// can open a link, so a link can't lock the Mac down further than the
+    /// person's own setup or Settings would: Shortcuts and the JSON command can.
+    case notFromALink
 }
 
 // MARK: - Commands
@@ -217,6 +221,9 @@ extension FocusCommandTarget {
     /// documents and pages or to run Shortcuts. Shortcuts actions and the JSON
     /// command are things the person set up themselves, so they keep the
     /// setup's workspace and the Shortcuts that switch an Apple Focus on and off.
+    /// Nor can a link ask for strict mode or an allow list itself (a saved
+    /// setup that has them keeps them): a page could otherwise start a
+    /// 24-hour strict session that leaves no app usable.
     func outsideRequest(_ start: NidusLink.Start, fromLink: Bool = false) -> Result<(request: SessionRequest, setup: FocusSetup?, unmatched: [String]), OutsideStartProblem> {
         var setup: FocusSetup?
         if let key = start.preset {
@@ -226,6 +233,7 @@ extension FocusCommandTarget {
             case .ambiguous: return .failure(.setupAmbiguous)
             }
         }
+        if fromLink, start.strict == true || start.mode == .allow { return .failure(.notFromALink) }
         guard case .success(let resolved) = start.resolve(against: categories) else {
             return .failure(.noMatchingCategory)
         }
@@ -244,6 +252,9 @@ extension FocusCommandTarget {
             request.resources = []
             request.startShortcut = ""
             request.endShortcut = ""
+            request.launchApps = []
+            // Nobody may be at the Mac to answer macOS's prompts.
+            request.asksBrowserAccess = false
         }
         return .success((request, setup, resolved.unmatched))
     }
@@ -306,9 +317,9 @@ extension NidusModel {
 
     /// The keyboard shortcut's command (`toggleSession`), saying what it did.
     @discardableResult
-    func toggleFromOutside() -> OutsideToggle {
+    func toggleFromOutside(fromLink: Bool = false) -> OutsideToggle {
         let wasActive = isActive, wasStrict = isStrict
-        toggleSession()
+        toggleSession(fromLink: fromLink)
         return OutsideToggle(wasActive: wasActive, wasStrict: wasStrict, isActive: isActive)
     }
 

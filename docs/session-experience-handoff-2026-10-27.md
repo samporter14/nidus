@@ -6,10 +6,10 @@ beautiful, native and lightweight. Runtime memory use remains a priority.
 
 ## Checkout
 
-- Working checkout: `/Users/posamuel/Downloads/nidus-polish-2026-10-26`
+- Working checkout: `~/Downloads/nidus-polish-2026-10-26`
 - Branch: `codex/session-experience`
 - Base: `daabd56`, canonical main at Nidus 0.4.3.
-- Canonical checkout: `/Users/posamuel/Documents/Default Project/nidus`
+- Canonical checkout: `~/Documents/Default Project/nidus`
 - Local candidate: `build/Nidus.app` in the working checkout.
 - This work is local. Do not push, install or release without Sam asking.
   Check canonical main for newer work before merging.
@@ -59,7 +59,7 @@ Main files: `SessionPreview.swift`, `FocusLength.swift`, `FocusCalendar.swift`,
 ## Reproduce
 
 ```sh
-cd /Users/posamuel/Downloads/nidus-polish-2026-10-26
+cd ~/Downloads/nidus-polish-2026-10-26
 CLANG_MODULE_CACHE_PATH=/tmp/nidus-polish-module-cache \
 SWIFTPM_MODULECACHE_OVERRIDE=/tmp/nidus-polish-module-cache \
 swift test --disable-sandbox --cache-path /tmp/nidus-polish-package-cache --no-parallel --jobs 2

@@ -54,7 +54,7 @@ struct ActivityDayRibbon: View {
     private var compactBody: some View {
         VStack(alignment: .leading, spacing: 4) {
             focusBars
-            if ribbon.blocks.isEmpty {
+            if ribbon.trackIsEmpty {
                 // Too small for a line over the track: the faint track, then
                 // the line under it, in the axis's place.
                 track.opacity(0.35).accessibilityHidden(true)
@@ -93,7 +93,7 @@ struct ActivityDayRibbon: View {
                 track
                 axis
             }
-            .chartEmptyState(ribbon.blocks.isEmpty && ribbon.away.isEmpty, Self.emptyMessage)
+            .chartEmptyState(ribbon.trackIsEmpty, Self.emptyMessage)
             legend
         }
         .coordinateSpace(name: Self.space)

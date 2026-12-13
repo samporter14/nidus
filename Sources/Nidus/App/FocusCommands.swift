@@ -274,6 +274,8 @@ enum FocusCommands {
             return failure("start", "setupNotFound", "There's no setup by that name or id. Ask for setups to see them.", status: target.commandStatus)
         case .failure(.setupAmbiguous):
             return failure("start", "setupAmbiguous", "More than one setup has that name. Use its id.", status: target.commandStatus)
+        case .failure(.notFromALink):
+            return failure("start", "notFromALink", "Links can't ask for strict mode or an allow list.", status: target.commandStatus)
         case .failure(.noMatchingCategory):
             return failure("start", "noMatchingCategory", "None of those categories is in Nidus.", status: target.commandStatus)
         case .success(let resolved):

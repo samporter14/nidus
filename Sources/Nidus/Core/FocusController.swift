@@ -105,7 +105,8 @@ final class FocusController: ObservableObject {
             applyRecorderSettings()
         }
     }
-    /// Activity is opt-in and stays off in demos and when history is off.
+    /// Activity is on by default (Settings > Activity) and stays off in demos
+    /// and when history is off.
     var activityTrackingEnabled = false {
         didSet {
             guard oldValue != activityTrackingEnabled else { return }
@@ -317,7 +318,15 @@ final class FocusController: ObservableObject {
                 }
             },
         ]
+        // A break or fixed end that ran out while Nidus was closed is settled
+        // before anything is enforced: a break's rules would otherwise quit
+        // apps and move tabs for the moment until the first tick ended it.
+        engine.tick()
         applyEnforcement()
+        // A session or break that ran out while Nidus was not running (a
+        // crash, a kill) may have left tabs on the block page, and nothing is
+        // enforcing now that would put them back.
+        if engine.restoredSessionOrBreak, enforcing == nil { restoreTabs(keepBlocked: nil) }
         updateClock()
     }
 
@@ -582,7 +591,7 @@ final class FocusController: ObservableObject {
 
     /// Republishes whether anything failed to save.
     func refreshSaveTrouble() {
-        let failing = engine.saveFailed || history.saveFailed || activityRecorder.savesFailing
+        let failing = engine.saveFailed || history.saveFailed || activityRecorder.saveTrouble
         if failing != changesNotSaved { changesNotSaved = failing }
     }
 
@@ -670,7 +679,10 @@ final class FocusController: ObservableObject {
         }
         var detail: ActivityDetail?
         if sharedRead {
+            // A stale read falls back on the stretch the recorder has open on
+            // this same window, which is what the all-day record says now.
             detail = activityRecorder.detail(forApp: bundleID, pid: app.processIdentifier)
+                ?? activityRecorder.openStretchDetail(forApp: bundleID, pid: app.processIdentifier)
         } else if let cached = activityDetailApp, cached.id == bundleID, cached.pid == app.processIdentifier,
            let at = activityDetailAt, now.timeIntervalSince(at) < 5 {
             detail = activityDetail

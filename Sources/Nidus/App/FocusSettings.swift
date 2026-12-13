@@ -91,6 +91,7 @@ extension NidusModel {
         categories.removeAll { $0.id == id }
         selectedCategoryIDs.removeAll { $0 == id }
         pruneActivityOverrides(of: id)
+        recountAwayLabels(from: id, to: nil)
         host?.workspace.goBackInSettings()
     }
 
@@ -122,6 +123,7 @@ extension NidusModel {
         var overrides = activityOverrides
         overrides.moveCategory(id, to: target.id)
         if overrides != activityOverrides { activityOverrides = overrides }
+        recountAwayLabels(from: id, to: target.id)
         categories.removeAll { $0.id == id }
         host?.workspace.goBackInSettings()
     }
@@ -131,6 +133,12 @@ extension NidusModel {
         var overrides = activityOverrides
         overrides.removeCategory(id)
         if overrides != activityOverrides { activityOverrides = overrides }
+    }
+
+    /// Time away labelled into a category that is gone follows it.
+    private func recountAwayLabels(from id: String, to target: String?) {
+        let labels = AwayLabel.recounting(awayLabels, from: id, to: target)
+        if labels != awayLabels { awayLabels = labels }
     }
 }
 
@@ -624,17 +632,21 @@ struct FocusCategoryPage: View {
                         .labelsHidden()
                         .frame(width: 140)
                     }
-                    NidusControlRow(title: "Daily allowance",
-                                    infoTip: "The most time a day you want here, like 30 minutes of news. When today reaches it, Nidus shows one gentle card. It doesn't block anything.") {
-                        Picker("Daily allowance", selection: allowanceBinding) {
-                            Text("Off").tag(TimeInterval?.none)
-                            Divider()
-                            ForEach(CategoryTarget.choices(including: category.dailyAllowance), id: \.self) { seconds in
-                                Text(FocusFormat.duration(minutes: max(1, Int(seconds / 60)))).tag(TimeInterval?.some(seconds))
+                    // Work is time you want more of: a cap there reads as a
+                    // limit on working. Kept visible only if one was set.
+                    if !isWork || category.dailyAllowance != nil {
+                        NidusControlRow(title: "Daily allowance",
+                                        infoTip: "The most time a day you want here, like 30 minutes of news. When today reaches it, Nidus shows one gentle card. It doesn't block anything.") {
+                            Picker("Daily allowance", selection: allowanceBinding) {
+                                Text("Off").tag(TimeInterval?.none)
+                                Divider()
+                                ForEach(CategoryTarget.choices(including: category.dailyAllowance), id: \.self) { seconds in
+                                    Text(FocusFormat.duration(minutes: max(1, Int(seconds / 60)))).tag(TimeInterval?.some(seconds))
+                                }
                             }
+                            .labelsHidden()
+                            .frame(width: 140)
                         }
-                        .labelsHidden()
-                        .frame(width: 140)
                     }
                 }
 

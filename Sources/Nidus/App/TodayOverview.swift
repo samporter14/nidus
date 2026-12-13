@@ -92,6 +92,15 @@ struct TodayOverview {
     /// The longest time in the whole list, not only the rows kept.
     func maximum(for kind: ActivityListKind) -> TimeInterval { leaders[kind] ?? 0 }
 
+    /// The recorder's record if it is today's, else an empty today. With
+    /// tracking off the recorder still holds the day it stopped on, and the
+    /// popover must not show yesterday as today (as the widget guards,
+    /// WidgetBridge.activityToday).
+    static func todaysLog(_ log: ActivityDayLog, now: Date, calendar: Calendar = .current) -> ActivityDayLog {
+        let key = ActivityDayLog.key(for: now, calendar: calendar)
+        return log.day == key ? log : ActivityDayLog(day: key)
+    }
+
     /// `liveFocused` is the running session's focused time, pauses excluded.
     /// The totals count finished sessions only, so it is added here.
     init(log: ActivityDayLog, sessions: [SessionEntry], live: ActivityRibbon.Focus?, liveFocused: TimeInterval,

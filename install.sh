@@ -89,10 +89,18 @@ fi
 # Only the copy being replaced is quit: processes whose executable is
 # exactly this copy's, compared as text. (pgrep -f would read the path as a
 # pattern over whole command lines, so another copy could match.) Nidus
-# takes the signal as ⌘Q.
+# takes the signal as ⌘Q. A strict session's watcher (`Nidus --keepalive`,
+# run by launchd from the same executable) is left alone: it ignores the
+# signal, sees the update permit, and waits for the new copy.
 EXE="$APP/Contents/MacOS/Nidus"
 target_pids() {
-    ps -axo pid=,comm= | awk -v exe="$EXE" '{ pid = $1; sub(/^ *[0-9]+ /, ""); if ($0 == exe) print pid }'
+    ps -axo pid=,comm= | awk -v exe="$EXE" '{ pid = $1; sub(/^ *[0-9]+ /, ""); if ($0 == exe) print pid }' |
+        while read -r pid; do
+            case " $(ps -o args= -p "$pid" 2>/dev/null) " in
+                *" --keepalive "*) ;;
+                *) echo "$pid" ;;
+            esac
+        done
 }
 if [[ -n "$(target_pids)" ]]; then
     echo "Quitting the running Nidus…"

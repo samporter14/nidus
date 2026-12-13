@@ -110,6 +110,8 @@ struct HistoryExportTests {
         #expect(HistoryExport.field("one\ntwo") == "\"one\ntwo\"")
         #expect(HistoryExport.field("one\r\ntwo") == "\"one\r\ntwo\"", "CR LF is one Character in Swift and still needs quoting")
         #expect(HistoryExport.field("") == "")
+        #expect(HistoryExport.field("=HYPERLINK(\"x\")") == "\"'=HYPERLINK(\"\"x\"\")\"", "a goal from a link is text, not a formula")
+        #expect(HistoryExport.field("+1") == "'+1" && HistoryExport.field("@SUM(A1)") == "'@SUM(A1)")
     }
 
     @Test func anOpenEndedSessionHasNoPlannedMinutesAndNoAnswerIsBlank() {

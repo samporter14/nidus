@@ -340,7 +340,11 @@ extension NidusModel {
         let clause = GoalLengthClause.split(goalDraft, now: now)
         var request = setup.startRequest(categories: current, goalDraft: clause?.goal ?? goalDraft,
                                          popoverProject: composerProjectID, projects: projects)
-        if let clause { request.minutes = clause.minutes(now: now) }
+        if let clause {
+            request.minutes = clause.minutes(now: now)
+            // "until 3:30" after the goal is a fixed end, as in the popover.
+            if case .until = clause.length { request.hasFixedEnd = true }
+        }
         return startSession(request)
     }
 

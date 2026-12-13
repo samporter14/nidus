@@ -49,6 +49,14 @@ enum AllowanceNudge {
             .filter { $0.isMet && !shown.contains($0.groupID) }
     }
 
+    /// Whether anyone is there to see the card: the screen unlocked and input
+    /// in the last two minutes, as the end-of-day card asks. The day's record
+    /// is saved on locking and for a while after anyone leaves, and a card
+    /// shown to nobody would still use up the day's one card.
+    static func someoneIsThere(secondsSinceInput: TimeInterval, screenLocked: Bool) -> Bool {
+        !screenLocked && secondsSinceInput <= EndOfDay.recentInput
+    }
+
     /// "30 min of News today".
     static func title(_ progress: CategoryTargetProgress) -> String {
         "\(ActivityDuration.string(progress.target)) of \(progress.name) today"
@@ -86,6 +94,10 @@ extension NidusModel {
             }.value
             guard let self else { return }
             allowanceTask = nil
+            // Nobody there: not shown and not recorded, so a later look shows it.
+            guard let current = self.controller,
+                  AllowanceNudge.someoneIsThere(secondsSinceInput: current.activityRecorder.secondsSinceInput,
+                                                screenLocked: current.screenIsLocked) else { return }
             // One card at a time; the next is shown at a later look.
             if let first = due.first, presentAllowanceHUD(first) {
                 var ledger = allowanceLedger

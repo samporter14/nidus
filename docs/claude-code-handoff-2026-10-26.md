@@ -5,19 +5,19 @@ use is a priority. Continue from the completed work below; do not rebuild it.
 
 ## Open this checkout
 
-- Working checkout: `/Users/posamuel/Downloads/nidus-polish-2026-10-26`
+- Working checkout: `~/Downloads/nidus-polish-2026-10-26`
 - Branch: `codex/solanum-polish`
 - Implementation commit: `c708c6b` (`Polish Solanum controls and keep session choices frozen`)
 - Base: `abba697`, Nidus 0.4.2 build 91.
-- Original checkout: `/Users/posamuel/Documents/Default Project/nidus`
-- Local candidate: `/Users/posamuel/Downloads/nidus-polish-2026-10-26/build/Nidus.app`, 0.4.2 build 92.
+- Original checkout: `~/Documents/Default Project/nidus`
+- Local candidate: `~/Downloads/nidus-polish-2026-10-26/build/Nidus.app`, 0.4.2 build 92.
 - The implementation is committed locally. Nothing was pushed, installed,
   released, or merged into the original checkout. Check both checkouts'
   current state before transferring changes; preserve any newer work.
 
 Read `docs/design-0.4.md` and `docs/codex-polish-2026-10-26.md` in this
 checkout, then review `git show c708c6b`. The original request is in
-`/Users/posamuel/Downloads/nidus-next-for-codex.md`.
+`~/Downloads/nidus-next-for-codex.md`.
 
 ## Completed
 
@@ -100,7 +100,7 @@ package. Production file classification was not changed.
 Normal Mac:
 
 ```sh
-cd /Users/posamuel/Downloads/nidus-polish-2026-10-26
+cd ~/Downloads/nidus-polish-2026-10-26
 swift test --no-parallel --jobs 2
 NIDUS_BUILD_JOBS=2 Scripts/build-app.sh
 ```

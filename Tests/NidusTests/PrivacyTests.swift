@@ -174,7 +174,7 @@ struct InboxPrivacyTests {
         for api in ["addGlobalMonitorForEvents", "CGEvent.tapCreate", "CGEventTapCreate", "IOHIDManager", "AXIsProcessTrusted"] {
             for file in NoNetworkTests.appSources {
                 let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
-                // Activity's explicit opt-in reads only focused-window titles.
+                // Activity reads only focused-window titles.
                 // A trust check is not a keyboard monitor; keep it confined to
                 // the probe, its access control, and its explicit prompt helper.
                 let titleAccessFiles: Set<String> = ["ActivityProbe.swift", "ActivitySettings.swift", "FocusController.swift"]

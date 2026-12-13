@@ -132,11 +132,19 @@ enum FocusShortcuts {
                     continuation.resume(returning: nil)
                     return
                 }
+                // SIGTERM first, then SIGKILL: a Shortcut that ignores the
+                // first must not hold every later start and end Shortcut
+                // (they run one after another) for the rest of the app's run.
+                let pid = process.processIdentifier
+                let reader = pipe.fileHandleForReading
                 let timer = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                let killer = DispatchWorkItem { if process.isRunning { kill(pid, SIGKILL) } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
-                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout + 3, execute: killer)
+                let data = (try? reader.readToEnd()) ?? Data()
                 process.waitUntilExit()
                 timer.cancel()
+                killer.cancel()
                 let timedOut = process.terminationReason == .uncaughtSignal
                 continuation.resume(returning: timedOut ? nil : Result(status: process.terminationStatus,
                                                                          output: String(decoding: data, as: UTF8.self)))

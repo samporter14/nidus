@@ -71,12 +71,17 @@ struct BlockPage: Sendable {
     func install() throws {
         let directory = fileURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Nidus's folder holds history, activity and the page's token: the
+        // owner's only, not other accounts' on this Mac. The browser and the
+        // widget read it as the same user.
+        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         // The token Save for later carries: made once, kept beside the page.
         // Without one (a folder that can't be written to) the button stays out.
         let token = InboxSaveToken.loadOrCreate(in: directory) ?? ""
         let html = Self.html
             .replacingOccurrences(of: "{{TOKEN}}", with: token)
         try Data(html.utf8).write(to: fileURL, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
     }
 
     /// `snoozeKey` is what the page's Snooze link asks Nidus to let
@@ -95,10 +100,14 @@ struct BlockPage: Sendable {
     }
 
     /// The URL a block-page tab was showing before, or nil for any other URL.
+    /// Only a web address comes back: a tab is never sent to a `javascript:`,
+    /// `file:` or `nidus:` address that someone put in the query.
     func original(from url: String) -> String? {
         guard let components = URLComponents(string: url), components.scheme == "file",
-              components.path == fileURL.path else { return nil }
-        return components.queryItems?.first(where: { $0.name == "u" })?.value
+              components.path == fileURL.path,
+              let original = components.queryItems?.first(where: { $0.name == "u" })?.value,
+              DomainMatcher.isWebPage(original) else { return nil }
+        return original
     }
 
     /// Everything but the unreserved characters, so `&`, `=`, `+` and `#` in
@@ -175,6 +184,10 @@ struct BlockPage: Sendable {
       host = page.hostname.replace(/^www\\./, "");
       isWebPage = page.protocol === "http:" || page.protocol === "https:";
     } catch {}
+    // The token is what tells Nidus a link came from this page and not from a
+    // web page that opened nidus://snooze or nidus://save; a page can't read
+    // this file.
+    const token = "{{TOKEN}}";
     if (host) {
       // What is blocked: the list entry that caught this page, path and all
       // ("youtube.com/shorts"), or the site itself when there is none.
@@ -188,14 +201,11 @@ struct BlockPage: Sendable {
       if (minutes > 0) {
         const snooze = document.getElementById("snooze");
         snooze.textContent = "Snooze for " + minutes + (minutes === 1 ? " minute" : " minutes");
-        snooze.href = "nidus://snooze?site=" + encodeURIComponent(key || host);
+        snooze.href = "nidus://snooze?site=" + encodeURIComponent(key || host) + (token ? "&k=" + encodeURIComponent(token) : "");
         snooze.hidden = false;
       }
       // Save for later puts this address in the Nidus inbox and does nothing else:
       // it doesn't snooze, unblock or open the page. So a strict session has it too.
-      // The token is what tells Nidus the link came from this page and not from a
-      // web page that opened nidus://save; a page can't read this file.
-      const token = "{{TOKEN}}";
       if (isWebPage && token) {
         const save = document.getElementById("save");
         save.href = "nidus://save?u=" + encodeURIComponent(q.get("u")) + "&k=" + encodeURIComponent(token);
@@ -406,6 +416,17 @@ struct DomainMatcher: Sendable {
         self.domains = Set(entries.map(\.text))
     }
 
+    /// A page served by this Mac itself (`localhost`, `127.0.0.1`, `[::1]`):
+    /// a dev server or a local app's page, never a site to drift to. An allow
+    /// list can't name it (a list entry needs a dot), so allow mode lets it
+    /// through rather than block it with no way out.
+    static func isLoopback(_ url: String) -> Bool {
+        guard let host = WebLocation(url)?.host else { return false }
+        let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        return bare == "localhost" || bare.hasSuffix(".localhost") || bare == "::1"
+            || (bare.hasPrefix("127.") && bare.split(separator: ".").count == 4 && bare.allSatisfy { $0.isNumber || $0 == "." })
+    }
+
     static func isWebPage(_ url: String) -> Bool {
         guard let scheme = URLComponents(string: url)?.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"
@@ -473,7 +494,7 @@ struct WebsiteRule: Sendable {
     func blocks(_ url: String) -> Bool {
         switch mode {
         case .block: return matcher.matches(url) && !snoozed.matches(url) && !exceptions.allows(url)
-        case .allow: return DomainMatcher.isWebPage(url) && !matcher.matches(url)
+        case .allow: return DomainMatcher.isWebPage(url) && !DomainMatcher.isLoopback(url) && !matcher.matches(url)
         }
     }
 

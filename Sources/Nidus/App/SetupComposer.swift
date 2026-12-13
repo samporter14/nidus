@@ -115,14 +115,18 @@ extension NidusModel {
     func makeComposerRequest(now: Date) -> SessionRequest {
         let clause = GoalLengthClause.split(goalDraft, now: now)
         let goal = clause?.goal ?? goalDraft
+        // An "until" time, typed after the goal or chosen as the length, is a
+        // fixed end with or without a setup: a pause or sleep never carries
+        // the session past it, and no break follows it.
+        let fixed: Bool
+        if case .until? = clause?.length { fixed = true } else { fixed = clause == nil && pendingUntil(now: now) != nil }
         guard let draft = setupDraft else {
-            return SessionRequest(goal: goal, minutes: clause?.minutes(now: now), projectID: selectedProjectID)
+            var request = SessionRequest(goal: goal, minutes: clause?.minutes(now: now), projectID: selectedProjectID)
+            request.hasFixedEnd = fixed
+            return request
         }
-        let hasEndTime = pendingUntil(now: now) != nil
         let minutes = clause?.minutes(now: now)
             ?? (endsAtNextMeeting ? nil : FocusLength.startMinutes(durationMinutes: composerMinutes, until: untilTarget, now: now))
-        let fixed: Bool
-        if case .until? = clause?.length { fixed = true } else { fixed = clause == nil && hasEndTime }
         var request = draft.composing(goal: goal, minutes: minutes, fixedEnd: fixed)
         request.projectID = composerProjectID
         return request
