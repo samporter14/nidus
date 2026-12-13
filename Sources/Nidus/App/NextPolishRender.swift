@@ -1,3 +1,5 @@
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import AppKit
 import SwiftUI
 
@@ -53,3 +55,5 @@ extension RenderSurfaces {
         print("SETTINGS_RELEASED \(settings.window == nil)")
     }
 }
+
+#endif

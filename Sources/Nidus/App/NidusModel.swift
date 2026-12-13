@@ -232,7 +232,10 @@ final class NidusModel: NSObject, ObservableObject {
         startSchedules()
 
         if let harnessScenario {
+            #if NIDUS_RENDERS
             runHarnessScenario(harnessScenario)
+            #endif
+            _ = harnessScenario
         } else if !hasBeenWelcomed, !hasStartedASession {
             // Once, on a first install. Anyone updating has started a session.
             hasBeenWelcomed = true
@@ -504,6 +507,7 @@ final class NidusModel: NSObject, ObservableObject {
     /// keyboard from whatever is being typed in.
     func requestKeyboardFocus() { if !CaptureSurfaces.isActive, !RenderSurfaces.isActive { NSApp.activate() } }
 
+#if NIDUS_RENDERS
     func runHarnessScenario(_ scenario: String) {
         guard let controller else { return }
         switch scenario {
@@ -625,6 +629,7 @@ final class NidusModel: NSObject, ObservableObject {
         default: runCardScenario(scenario)
         }
     }
+#endif
 
     // MARK: Session events
 

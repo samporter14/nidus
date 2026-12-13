@@ -5,6 +5,8 @@
 //  `--render-surfaces`: the ended card with Undo, and the Still paused card.
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import SwiftUI
 
 extension RenderSurfaces {
@@ -30,3 +32,5 @@ extension RenderSurfaces {
         model.runHarnessScenario("idle")
     }
 }
+
+#endif

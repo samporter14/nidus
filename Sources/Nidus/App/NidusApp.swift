@@ -43,8 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !Demo.isActive, handOffToRunningCopy() { return }
+        #if NIDUS_RENDERS
         if RenderSurfaces.isActive { return RenderSurfaces.run() }
         if CaptureSurfaces.isActive { return CaptureSurfaces.run() }
+        #endif
 
         let settings = SettingsWindowController()
         let host = NidusHost(settings: settings)
@@ -240,7 +242,12 @@ enum Demo {
         return arguments[index + 1]
     }
 
+    /// Debug builds only: the app that ships ignores --demo.
+    #if NIDUS_RENDERS
     static let scenario = value(after: "--demo")
+    #else
+    static let scenario: String? = nil
+    #endif
     static var isActive: Bool { scenario != nil || RenderSurfaces.isActive || CaptureSurfaces.isActive }
 
     @MainActor

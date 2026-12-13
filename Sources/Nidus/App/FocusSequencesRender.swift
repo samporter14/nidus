@@ -10,6 +10,8 @@
 //  (`FocusController.blocksNothing`).
 //
 
+#if NIDUS_RENDERS  // debug builds only: not in the app that ships (Package.swift)
+
 import AppKit
 import SwiftUI
 
@@ -194,3 +196,5 @@ extension RenderSurfaces {
         model.sequences = []
     }
 }
+
+#endif

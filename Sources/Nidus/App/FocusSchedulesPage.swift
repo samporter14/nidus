@@ -369,6 +369,7 @@ private struct DayToggleStyle: ToggleStyle {
 
 // MARK: - Renders
 
+#if NIDUS_RENDERS
 extension RenderSurfaces {
     /// The Schedules tab with two sample schedules, one schedule's page, and
     /// the two cards. Nothing here fires: the
@@ -500,3 +501,4 @@ extension RenderSurfaces {
         await shoot(view, width: 352, name: "calendar-menu-item", in: directory)
     }
 }
+#endif
