@@ -67,4 +67,19 @@ import Testing
         renamed.name = "Assistants"
         #expect(key([category("ai")]).scope == key([renamed]).scope, "An edit that keeps every category needs no new scope")
     }
+
+    // MARK: Stats hide excluded apps (C10)
+
+    @Test func whereYouFocusedLeavesOutAppsExcludedFromActivity() {
+        let now = date("2026-11-04T12:00:00Z")
+        let entry = SessionEntry(start: now.addingTimeInterval(-1800), end: now, focused: 1500, planned: 1500,
+                                 outcome: .completed, goal: "", blocks: [:], quits: [:],
+                                 foreground: ["id.Secret": 900, "id.Word": 600],
+                                 names: ["id.Secret": "Secret", "id.Word": "Word"])
+        var cache = HistorySummaryCache()
+        let all = cache.stats(version: 1, now: now, calendar: utc, sessions: [entry])
+        #expect(all.topApps.map(\.key) == ["id.Secret", "id.Word"])
+        let hidden = cache.stats(version: 1, now: now, calendar: utc, excluded: ["id.Secret"], sessions: [entry])
+        #expect(hidden.topApps.map(\.key) == ["id.Word"], "Excluding an app recounts, with the same history")
+    }
 }
