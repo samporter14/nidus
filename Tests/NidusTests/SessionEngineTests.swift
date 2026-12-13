@@ -458,6 +458,13 @@ struct FixedEndSessionTests {
         #expect(h.engine.remaining == 5 * minute)
     }
 
+    @Test func startingTheSamePlanAgainLaterIsAnOrdinaryLength() {
+        let h = Harness()
+        h.engine.start(meeting())
+        #expect(h.engine.session?.fixedDeadline != nil)
+        #expect(h.engine.lastPlan?.fixedEnd == false)
+    }
+
     @Test func anOrdinaryLengthStillWaitsOutASleep() {
         let h = Harness()
         h.engine.start(plan(30))

@@ -616,7 +616,11 @@ final class SessionEngine {
                                phase: .running(deadline: start.addingTimeInterval(plan.cappedDuration)),
                                budget: plan.cappedDuration)
         if plan.fixedEnd, plan.duration != nil { session?.fixedDeadline = start.addingTimeInterval(plan.cappedDuration) }
-        lastPlan = plan
+        // A fixed end belongs to the time it was set for: the same plan
+        // started again later is an ordinary length.
+        var again = plan
+        again.fixedEnd = false
+        lastPlan = again
     }
 
     /// Not in a strict session: pausing stops the blocking.

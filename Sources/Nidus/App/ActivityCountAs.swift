@@ -178,7 +178,8 @@ enum ActivityExclusion {
 
     /// How the Settings list names it.
     static func listName(for id: String, appName: (String) -> String) -> String {
-        executableName(id).map { "\($0) (executable)" } ?? appName(id)
+        if let name = executableName(id) { return "\(name) (executable)" }
+        return appName(id)
     }
 }
 
