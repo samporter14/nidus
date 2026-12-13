@@ -31,6 +31,13 @@ extension NidusModel {
         }
     }
 
+    /// The session's own rule for a snoozed site. A link names the site
+    /// without `www.`, while a rule saved by an older version may still have
+    /// it: snoozing `reddit.com` must lift `www.reddit.com`.
+    nonisolated static func snoozeKey(_ site: String, in websites: [String]) -> String {
+        websites.contains(site) || !websites.contains("www." + site) ? site : "www." + site
+    }
+
     /// Whether a link carries the block page's token as `k`.
     nonisolated static func carriesBlockPageToken(_ url: URL, in directory: URL?) -> Bool {
         guard let directory,
@@ -48,7 +55,7 @@ extension NidusModel {
                 return
             }
             // Through the pause, if one is set: the page can't skip it.
-            requestSnooze(site)
+            requestSnooze(Self.snoozeKey(site, in: engine?.session?.plan.websites ?? []))
         case .save(let url, let token):
             saveFromLink(url: url, token: token)
         case .start(let start):

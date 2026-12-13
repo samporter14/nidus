@@ -118,7 +118,7 @@ struct SessionState: Codable, Equatable, Sendable {
     var quitCounts: [String: Int] = [:]
     /// Seconds each app spent frontmost while the session ran.
     var foreground: [String: TimeInterval] = [:]
-    /// Opt-in activity detail. nil means an older or untracked session.
+    /// Activity detail, when Activity is on. nil means an older or untracked session.
     var activity: [FocusActivity]?
     /// Ordered local observations. nil means an older or untracked session.
     var activitySegments: [FocusActivitySegment]?
@@ -544,10 +544,15 @@ final class SessionEngine {
     /// Loads the saved record. A session whose deadline passed while Nidus was
     /// not running ends now, with `.expiredWhileAway`, so the owner still
     /// restores what it changed.
+    /// Whether the last `restore()` found a session or a break saved: one
+    /// that may have blocked tabs before this launch.
+    private(set) var restoredSessionOrBreak = false
+
     func restore(allowActivity: Bool = true, allowTitles: Bool = true, excludedApps: Set<String> = []) {
         let loaded = store?.load()
         loadProblem = store?.loadProblem
         guard let record = loaded else { return }
+        restoredSessionOrBreak = record.session != nil || record.pendingBreak != nil
         // Nidus was not running, so the saved deadline can only be compared
         // with the wall clock as it is now. If the clock was set while Nidus
         // was closed, that is wrong by the jump and nothing here can know.
@@ -1198,6 +1203,13 @@ final class SessionEngine {
                 let lastSeen = deadline.addingTimeInterval(-(ended.budget - ended.seenElapsed))
                 ended.endedAt = max(ended.startedAt, min(lastSeen, endedAt))
             }
+        }
+        // A fixed end that came while the session was paused (by the person,
+        // or while Nidus was closed) ended it at that time, not when this
+        // tick or relaunch noticed, which can be days later.
+        if reason == .completed, case .running(let deadline) = ended.phase, let fixed = ended.fixedDeadline,
+           deadline == fixed, let endedAt = ended.endedAt {
+            ended.endedAt = max(ended.startedAt, min(fixed, endedAt))
         }
         ended.focusedTime = reason == .expiredWhileAway ? ended.seenElapsed : (elapsed ?? 0)
         // Ending early can be taken back, except in a strict session (its end

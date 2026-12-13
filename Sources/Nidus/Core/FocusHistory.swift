@@ -28,7 +28,7 @@ struct SessionEntry: Codable, Equatable, Sendable, Identifiable {
     var quits: [String: Int]
     /// App to seconds frontmost while the session ran.
     var foreground: [String: TimeInterval]
-    /// Optional opt-in breakdown; nil for legacy or untracked sessions.
+    /// The Activity breakdown, when Activity was on; nil for legacy or untracked sessions.
     var activity: [FocusActivity]?
     /// Ordered observed intervals; nil for older or untracked sessions.
     var activitySegments: [FocusActivitySegment]?
@@ -319,12 +319,18 @@ final class FocusHistory {
     /// joins them in by session ID. Returns where they were kept, if anywhere.
     @discardableResult
     func preserveUnsaved(now: Date = Date()) -> URL? {
-        guard awaitingRead, unsavedWhileAwaiting else { return nil }
-        load()
-        if !awaitingRead {
-            unsavedWhileAwaiting = false
-            writer.enqueue(.write(sessions))
-            return nil
+        // The file was read, but the last write to it failed (a full disk, a
+        // folder made read-only since launch): what is held only here would
+        // be lost at quit, so it is kept aside the same way.
+        let writeFailed = !awaitingRead && writer.lastWriteFailed && !sessions.isEmpty
+        guard (awaitingRead && unsavedWhileAwaiting) || writeFailed else { return nil }
+        if !writeFailed {
+            load()
+            if !awaitingRead {
+                unsavedWhileAwaiting = false
+                writer.enqueue(.write(sessions))
+                return nil
+            }
         }
         guard let data = try? Self.encode(sessions) else { return nil }
         let name = url.deletingPathExtension().lastPathComponent + ".pending-\(Int(now.timeIntervalSince1970)).json"

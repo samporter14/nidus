@@ -416,6 +416,17 @@ struct DomainMatcher: Sendable {
         self.domains = Set(entries.map(\.text))
     }
 
+    /// A page served by this Mac itself (`localhost`, `127.0.0.1`, `[::1]`):
+    /// a dev server or a local app's page, never a site to drift to. An allow
+    /// list can't name it (a list entry needs a dot), so allow mode lets it
+    /// through rather than block it with no way out.
+    static func isLoopback(_ url: String) -> Bool {
+        guard let host = WebLocation(url)?.host else { return false }
+        let bare = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        return bare == "localhost" || bare.hasSuffix(".localhost") || bare == "::1"
+            || (bare.hasPrefix("127.") && bare.split(separator: ".").count == 4 && bare.allSatisfy { $0.isNumber || $0 == "." })
+    }
+
     static func isWebPage(_ url: String) -> Bool {
         guard let scheme = URLComponents(string: url)?.scheme?.lowercased() else { return false }
         return scheme == "http" || scheme == "https"
@@ -483,7 +494,7 @@ struct WebsiteRule: Sendable {
     func blocks(_ url: String) -> Bool {
         switch mode {
         case .block: return matcher.matches(url) && !snoozed.matches(url) && !exceptions.allows(url)
-        case .allow: return DomainMatcher.isWebPage(url) && !matcher.matches(url)
+        case .allow: return DomainMatcher.isWebPage(url) && !DomainMatcher.isLoopback(url) && !matcher.matches(url)
         }
     }
 

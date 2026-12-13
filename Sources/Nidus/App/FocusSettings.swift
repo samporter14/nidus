@@ -624,17 +624,21 @@ struct FocusCategoryPage: View {
                         .labelsHidden()
                         .frame(width: 140)
                     }
-                    NidusControlRow(title: "Daily allowance",
-                                    infoTip: "The most time a day you want here, like 30 minutes of news. When today reaches it, Nidus shows one gentle card. It doesn't block anything.") {
-                        Picker("Daily allowance", selection: allowanceBinding) {
-                            Text("Off").tag(TimeInterval?.none)
-                            Divider()
-                            ForEach(CategoryTarget.choices(including: category.dailyAllowance), id: \.self) { seconds in
-                                Text(FocusFormat.duration(minutes: max(1, Int(seconds / 60)))).tag(TimeInterval?.some(seconds))
+                    // Work is time you want more of: a cap there reads as a
+                    // limit on working. Kept visible only if one was set.
+                    if !isWork || category.dailyAllowance != nil {
+                        NidusControlRow(title: "Daily allowance",
+                                        infoTip: "The most time a day you want here, like 30 minutes of news. When today reaches it, Nidus shows one gentle card. It doesn't block anything.") {
+                            Picker("Daily allowance", selection: allowanceBinding) {
+                                Text("Off").tag(TimeInterval?.none)
+                                Divider()
+                                ForEach(CategoryTarget.choices(including: category.dailyAllowance), id: \.self) { seconds in
+                                    Text(FocusFormat.duration(minutes: max(1, Int(seconds / 60)))).tag(TimeInterval?.some(seconds))
+                                }
                             }
+                            .labelsHidden()
+                            .frame(width: 140)
                         }
-                        .labelsHidden()
-                        .frame(width: 140)
                     }
                 }
 

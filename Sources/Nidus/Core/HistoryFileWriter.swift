@@ -72,7 +72,14 @@ final class HistoryFileWriter: @unchecked Sendable {
 
     func enqueue(_ mutation: Mutation) {
         lock.lock()
-        pending = mutation
+        // The newest sessions win, but files a waiting write was to remove
+        // once it landed are still removed: dropping them would leave
+        // sessions kept aside to be joined in again at the next launch.
+        if case .write(let sessions, let remove) = mutation, case .write(_, let earlier)? = pending, !earlier.isEmpty {
+            pending = .write(sessions, thenRemove: earlier + remove.filter { !earlier.contains($0) })
+        } else {
+            pending = mutation
+        }
         if !isDraining {
             isDraining = true
             // Schedule while still holding the lock: flush cannot get ahead

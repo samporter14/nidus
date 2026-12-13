@@ -206,7 +206,6 @@ final class ActivityRecorder {
     private var lastProbeCheck: Date?
     private var failedProbes = 0
     private var lastDetail: (detail: ActivityDetail, id: String, pid: pid_t, at: Date)?
-    /// The private window in front, kept out until a read says otherwise.
     private var lastPruneDay: String?
 
     init(store: ActivityDayStore, host: any ActivityRecorderHost, now: @escaping () -> Date = Date.init,
