@@ -637,6 +637,61 @@ struct CalendarSchedulerTests {
         #expect(s.host.started.count == 1)
     }
 
+    // MARK: A card older than its schedule
+
+    /// Review 2026-12-12: deleting a schedule while its reminder was up left
+    /// Start now able to start it.
+    @Test func deletingTheScheduleTakesItsCardDownAndStartNowDoesNothing() {
+        let s = Rig()
+        s.go("2026-03-09T08:59:00-07:00")
+        let card = s.host.cards[0].run
+        #expect(s.scheduler.shownCard == card)
+        let before = s.host.dismissals
+        s.host.schedules = []
+        s.go("2026-03-09T08:59:10-07:00", .edited)
+        #expect(s.host.dismissals > before, "the card goes with its schedule")
+        #expect(s.scheduler.shownCard == nil)
+        s.sayAt("2026-03-09T08:59:20-07:00")
+        s.scheduler.startNow(card)
+        #expect(s.host.started.isEmpty)
+        #expect(s.host.logs.contains { $0.contains("Start now dropped") })
+    }
+
+    @Test func startNowRechecksThatTheScheduleIsOnAndUnmoved() {
+        for change: (inout FocusSchedule) -> Void in [{ $0.isOn = false }, { $0.start = ScheduleTime(hour: 10) }] {
+            let s = Rig()
+            s.go("2026-03-09T08:59:00-07:00")
+            let card = s.host.cards[0].run
+            change(&s.host.schedules[0])
+            s.sayAt("2026-03-09T08:59:20-07:00")
+            s.scheduler.startNow(card)
+            #expect(s.host.started.isEmpty)
+        }
+    }
+
+    @Test func startNowUsesTheScheduleAsItIsNow() throws {
+        let s = Rig()
+        s.go("2026-03-09T08:59:00-07:00")
+        let card = s.host.cards[0].run
+        s.host.schedules[0].goal = "Grant aims"
+        s.go("2026-03-09T08:59:10-07:00", .edited)
+        #expect(s.scheduler.shownCard != nil, "a new goal doesn't move the run")
+        s.sayAt("2026-03-09T08:59:20-07:00")
+        s.scheduler.startNow(card)
+        let first = try #require(s.host.started.first)
+        #expect(first.goal == "Grant aims")
+    }
+
+    @Test func startNowOnARunAlreadyDealtWithDoesNothing() {
+        let s = Rig()
+        s.go("2026-03-09T08:59:00-07:00")
+        let card = s.host.cards[0].run
+        s.host.scheduleHandled["deep"] = card.start
+        s.sayAt("2026-03-09T08:59:20-07:00")
+        s.scheduler.startNow(card)
+        #expect(s.host.started.isEmpty)
+    }
+
     // MARK: Delay
 
     @Test func delayStartsTheBlockWhenTheMeetingEndsAndKeepsTheEnd() throws {

@@ -189,6 +189,9 @@ final class FocusScheduler {
     private var cancellables: Set<AnyCancellable> = []
     /// Runs whose heads-up has been shown, so it shows once.
     private var announced: Set<String> = []
+    /// The run of the heads-up card last put up, while it may still be up:
+    /// deleting, turning off or moving its schedule takes the card down.
+    private(set) var shownCard: FocusSchedule.Occurrence?
     /// The schedules as of the last look, to tell which an edit changed.
     private var known: [FocusSchedule] = []
     private var isLive = false
@@ -232,6 +235,7 @@ final class FocusScheduler {
         observers = []
         cancellables.removeAll()
         announced = []
+        shownCard = nil
         known = []
         adjustments = [:]
         host = nil
@@ -293,6 +297,7 @@ final class FocusScheduler {
         // Before the record is read: an adjusted run that was missed marks its
         // scheduled run as dealt with.
         dropStaleAdjustments(at: now, schedules: schedules, calendar: calendar, host: host)
+        dropStaleCard(at: now, host: host)
         var handled = host.scheduleHandled
         let changed = Set(schedules.filter { schedule in
             known.first { $0.id == schedule.id }.map(schedule.changesTiming(from:)) ?? true
@@ -341,6 +346,7 @@ final class FocusScheduler {
 
     private func begin(_ run: FocusSchedule.Occurrence, at now: Date, host: ScheduleHost, slack: TimeInterval = 10) {
         host.dismissHeadsUp()
+        shownCard = nil
         guard !host.isSessionOrBreakOn else {
             return host.logSchedule("Scheduled start skipped: a session or break was already on")
         }
@@ -443,6 +449,7 @@ final class FocusScheduler {
     /// The heads-up: the plain card, or with the meeting in the way when the
     /// schedule asks for the calendar to be checked and it can be.
     private func announce(_ run: FocusSchedule.Occurrence, at now: Date, host: ScheduleHost) {
+        shownCard = run
         guard run.schedule.checksCalendar else { return host.presentHeadsUp(for: run, conflict: nil) }
         switch check(run, at: now) {
         case .unknown:
@@ -466,6 +473,8 @@ final class FocusScheduler {
     /// card, in the second case, showing what is left to choose).
     func adjust(_ choice: Adjust, _ shown: FocusSchedule.Occurrence) {
         guard let host else { return }
+        // Every way out takes the card down, but one that shows it again.
+        shownCard = nil
         let now = now()
         let calendar = calendar()
         let id = shown.schedule.id
@@ -494,6 +503,7 @@ final class FocusScheduler {
             let target = choice == .shorten ? conflict.shortenEnd : conflict.delayStart
             guard let target else {
                 host.logSchedule("The calendar changed: that choice would leave under 10 minutes")
+                shownCard = current
                 return host.presentHeadsUp(for: current, conflict: conflict)
             }
             let time = ScheduleConflict.clock(target, calendar: calendar)
@@ -534,18 +544,29 @@ final class FocusScheduler {
         markHandled(occurrence, host: host)
         forgetAdjustment(for: occurrence)
         host.dismissHeadsUp()
+        shownCard = nil
         host.logSchedule("Scheduled start skipped by the user")
         run(.timer)
     }
 
     /// "Start now" on the heads-up: the session starts, and ends where the
-    /// window does. It is a click, so it may ask a browser for access.
-    func startNow(_ occurrence: FocusSchedule.Occurrence) {
+    /// window does. It is a click, so it may ask a browser for access. The
+    /// card may be older than the schedule, so what it holds is not trusted:
+    /// the schedule must still be there and on, the run still its own (or
+    /// the shortened or delayed run held here), not dealt with, and due.
+    /// The session is the schedule's as it is now.
+    func startNow(_ shown: FocusSchedule.Occurrence) {
         guard let host else { return }
+        host.dismissHeadsUp()
+        shownCard = nil
+        let now = now()
+        guard let occurrence = currentRun(for: shown, at: now, host: host) else {
+            forgetAdjustment(for: shown)
+            host.logSchedule("Start now dropped: the schedule was deleted, turned off or moved, or the run was dealt with or not due")
+            return run(.timer)
+        }
         markHandled(occurrence, host: host)
         forgetAdjustment(for: occurrence)
-        host.dismissHeadsUp()
-        let now = now()
         guard !host.isSessionOrBreakOn else {
             return host.logSchedule("Scheduled start skipped: a session or break was already on")
         }
@@ -555,6 +576,39 @@ final class FocusScheduler {
         }
         host.logSchedule("Scheduled session started early, for \(minutes) min")
         run(.timer)
+    }
+
+    /// The run a card stands for, as the schedules are now; nil when its
+    /// schedule is gone or off, its window moved (and it is not the
+    /// shortened or delayed run held here), it was dealt with, or it is not
+    /// due: further off than the heads-up, or over.
+    private func currentRun(for shown: FocusSchedule.Occurrence, at now: Date,
+                            host: ScheduleHost) -> FocusSchedule.Occurrence? {
+        guard let schedule = host.schedules.first(where: { $0.id == shown.schedule.id }), schedule.isOn else { return nil }
+        let window = schedule.occurrence(onDayOf: shown.start, calendar: calendar())
+        let held = adjustments[schedule.id]?.run
+        let isWindow = window?.start == shown.start && window?.end == shown.end
+        let isHeld = held?.start == shown.start && held?.end == shown.end
+        guard isWindow || isHeld, !FocusSchedule.isHandled(shown, in: host.scheduleHandled),
+              shown.start.timeIntervalSince(now) <= FocusSchedule.headsUpLead, now < shown.end else { return nil }
+        return FocusSchedule.Occurrence(schedule: schedule, start: shown.start, end: shown.end)
+    }
+
+    /// Takes the card down when its schedule was deleted, turned off or
+    /// moved since it came up. One whose run has started or passed is left
+    /// to go by itself.
+    private func dropStaleCard(at now: Date, host: ScheduleHost) {
+        guard let shown = shownCard else { return }
+        guard now < shown.end else { shownCard = nil; return }
+        let schedule = host.schedules.first { $0.id == shown.schedule.id }
+        let window = schedule?.occurrence(onDayOf: shown.start, calendar: calendar())
+        let held = adjustments[shown.schedule.id]?.run
+        let fits = (window?.start == shown.start && window?.end == shown.end)
+            || (held?.start == shown.start && held?.end == shown.end)
+        guard !fits else { return }
+        shownCard = nil
+        host.dismissHeadsUp()
+        host.logSchedule("Heads-up taken down: its schedule was deleted, turned off or moved")
     }
 
     private func markHandled(_ occurrence: FocusSchedule.Occurrence, host: ScheduleHost) {
