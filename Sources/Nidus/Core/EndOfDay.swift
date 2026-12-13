@@ -150,7 +150,7 @@ enum EndOfDay {
             total: log.seconds + log.awaySeconds,
             work: work,
             workTarget: target,
-            workGroup: workGroup == work ? nil : workGroup,
+            workGroup: target != nil && workGroup != work ? workGroup : nil,
             longestWork: longestWork(in: log.stretches, categorizer: categorizer),
             away: ActivityAway.summary(log.awayEntries).map { .init(name: $0.name, seconds: $0.seconds) },
             focusSessions: today.count,

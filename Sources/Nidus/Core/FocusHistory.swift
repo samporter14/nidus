@@ -199,7 +199,7 @@ final class FocusHistory {
         enum CodingKeys: String, CodingKey { case version, sessions }
     }
 
-    static let limit = 5000
+    nonisolated static let limit = 5000
 
     let url: URL
     private(set) var sessions: [SessionEntry] = []
