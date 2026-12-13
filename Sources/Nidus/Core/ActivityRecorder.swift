@@ -132,8 +132,17 @@ final class ActivityRecorder {
     /// Today's record isn't on disk: the last write of it failed, or its file
     /// could not be read. What's in memory stays unsaved and is tried again.
     private(set) var savesFailing = false {
-        didSet { if savesFailing != oldValue { onSaveTrouble(savesFailing) } }
+        didSet { if savesFailing != oldValue { onSaveTrouble(saveTrouble) } }
     }
+    /// The last clear, removal of names or prune could not finish, so some
+    /// day files may still hold what it should have taken away. Nothing in
+    /// memory can be written again to fix it, so it is shown as save trouble
+    /// until a later one finishes.
+    private(set) var cleanupFailing = false {
+        didSet { if cleanupFailing != oldValue { onSaveTrouble(saveTrouble) } }
+    }
+    /// Anything about the day files that Settings should warn about.
+    var saveTrouble: Bool { savesFailing || cleanupFailing }
     /// Today's file was there but could not be read. Until it can be, it is
     /// not written over; once it can, this run's time is added to it.
     private var todayUnreadable = false
@@ -230,7 +239,12 @@ final class ActivityRecorder {
     /// periodic save writes the latest state again; nothing older is queued,
     /// so a clear in between is never undone.
     private func writeFinished(_ outcome: ActivityDayStore.Outcome) {
-        guard let day = outcome.day else { return }
+        // A clear, a removal of names or a prune: no day of its own, and
+        // nothing to try again from here, but a failure must not go unsaid.
+        guard let day = outcome.day else {
+            cleanupFailing = !outcome.succeeded
+            return
+        }
         if day != log.day { pastWriteFinished(outcome); return }
         if outcome.succeeded {
             if !todayUnreadable { savesFailing = false }
@@ -619,7 +633,7 @@ final class ActivityRecorder {
             // Retention may already have removed a day. Never recreate it.
             guard var previous = store.load(day: day),
                   previous.trim(after: end, continuityAtLeast: recent.floor) else { continue }
-            store.enqueue(.write(previous))
+            writePast(previous)
             onSave()
         }
         recentDays.removeAll()
@@ -691,6 +705,18 @@ final class ActivityRecorder {
             Self.logger.error("Gave up on unsaved time for a past day: too many days are waiting")
             retained[oldest] = nil
         }
+    }
+
+    /// Writes a whole past day that was read from its file (or had none)
+    /// and changed: held in `retained` until the write lands, so one that
+    /// fails is tried again (`retryPast`) rather than lost. Handed to the
+    /// store before the bound is applied, so a day older than every held one
+    /// is still written once.
+    private func writePast(_ day: ActivityDayLog) {
+        retained[day.day] = RetainedDay(log: day, whole: true)
+        lastPastTry = lastPastTry ?? clock()
+        flushPast(day.day)
+        limitRetained()
     }
 
     /// Hands a held day to the store. A write already out is overtaken by
@@ -890,14 +916,14 @@ final class ActivityRecorder {
             switch store.loadFile(day: day) {
             case .loaded(var onDisk):
                 edit(&onDisk)
-                store.enqueue(.write(onDisk))
+                writePast(onDisk)
                 pastDayEdits[day, default: 0] += 1
                 onSave()
             case .absent:
                 var fresh = ActivityDayLog(day: day)
                 edit(&fresh)
                 guard !fresh.isEmpty else { return }
-                store.enqueue(.write(fresh))
+                writePast(fresh)
                 pastDayEdits[day, default: 0] += 1
                 onSave()
             case .corrupt, .inaccessible:

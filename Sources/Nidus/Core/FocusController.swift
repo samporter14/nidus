@@ -582,7 +582,7 @@ final class FocusController: ObservableObject {
 
     /// Republishes whether anything failed to save.
     func refreshSaveTrouble() {
-        let failing = engine.saveFailed || history.saveFailed || activityRecorder.savesFailing
+        let failing = engine.saveFailed || history.saveFailed || activityRecorder.saveTrouble
         if failing != changesNotSaved { changesNotSaved = failing }
     }
 

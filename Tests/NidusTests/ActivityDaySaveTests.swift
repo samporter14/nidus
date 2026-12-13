@@ -180,6 +180,50 @@ struct ActivityDaySaveTests {
         #expect(!rig.recorder.savesFailing)
     }
 
+    @Test func aClearThatFailsIsSaveTroubleUntilOneFinishes() async throws {
+        let dir = folder()
+        let rig = Rig(directory: dir)
+        rig.recorder.start()
+        rig.work(150)
+        await rig.settle()
+        #expect(rig.store.load(day: day) != nil)
+        // The folder stops letting files go: the clear can't delete the day.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        rig.recorder.clear()
+        await rig.settle()
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+        #expect(rig.recorder.cleanupFailing)
+        #expect(rig.recorder.saveTrouble, "Settings is told, not only the log")
+
+        rig.recorder.clear()
+        await rig.settle()
+        #expect(!rig.recorder.cleanupFailing)
+        #expect(rig.store.load(day: day) == nil)
+    }
+
+    @Test func aLabelOnAnEarlierDayThatFailsToSaveIsTriedAgain() async throws {
+        let dir = folder()
+        let rig = Rig(directory: dir)
+        rig.recorder.start()
+        rig.work(150)
+        await rig.settle()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        let earlier = "2026-11-03"
+        let start = ISO8601DateFormatter().date(from: "2026-11-03T10:00:00Z")!
+        rig.recorder.labelAway(DateInterval(start: start, duration: 3600),
+                               with: AwayLabel(id: "bench", name: "Bench", symbol: "flask"))
+        await rig.settle()
+        #expect(rig.recorder.retainedPastDays == [earlier], "held, not dropped")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path)
+
+        rig.work(150)
+        await rig.settle()
+        rig.work(150)
+        await rig.settle()
+        #expect(rig.store.load(day: earlier)?.awayEntries.map(\.seconds) == [3600])
+        #expect(rig.recorder.retainedPastDays.isEmpty)
+    }
+
     // MARK: Past days
 
     private let nextDay = "2026-11-05"
