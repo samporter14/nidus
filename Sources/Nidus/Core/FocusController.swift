@@ -464,13 +464,20 @@ final class FocusController: ObservableObject {
     /// Moves only when the record is wiped, unlike `historyVersion`.
     private(set) var historyClears = 0
 
-    func clearHistory() {
-        history.clear()
+    /// Returns the copies Nidus set aside (unreadable history or session
+    /// files, sessions kept aside) that could not be removed, for the owner
+    /// to name. Day files, and days set aside as unreadable, go on the
+    /// Activity writer; a failure there shows as changes not saved.
+    @discardableResult
+    func clearHistory() -> [URL] {
+        var left = history.clear()
         invalidateActivityProbe()
         engine.clearCurrentActivity()
+        left += engine.removeSetAsideCopies()
         activityRecorder.clear()
         historyClears += 1
         historyVersion += 1
+        return left
     }
 
     /// Called only from an explicit Settings action; never from a timer.

@@ -1115,7 +1115,7 @@ extension NidusModel {
     /// what was counted toward them was worked out from the history and goes
     /// with it.
     func clearHistory() {
-        controller?.clearHistory()
+        let left = controller?.clearHistory() ?? []
         recentGoals = []
         clearPlanStarts()
         driftSuggestion = nil
@@ -1124,6 +1124,20 @@ extension NidusModel {
         cards.nextStep = nil
         resumeNotice = nil
         objectWillChange.send()
+        if !left.isEmpty { Self.sayWhatClearLeft(left) }
+    }
+
+    /// Clear history promises everything is gone: when a copy could not be
+    /// removed, say which, so it can be removed by hand.
+    private static func sayWhatClearLeft(_ files: [URL]) {
+        let alert = NSAlert()
+        alert.messageText = "Some records could not be removed"
+        alert.informativeText = "Nidus cleared your history, but could not remove "
+            + (files.count == 1 ? "this file" : "these files")
+            + ". They may still hold activity and document names:\n\n"
+            + files.map(\.path).joined(separator: "\n")
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     /// The streak the session that just ended carried on, if it was the

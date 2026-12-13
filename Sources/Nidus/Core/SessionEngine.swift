@@ -231,9 +231,17 @@ protocol SessionStore: AnyObject {
     var loadProblem: SessionLoadProblem? { get }
     /// Whether the latest save failed to reach the disk.
     var lastSaveFailed: Bool { get }
+    /// Makes the backup of the file the file as it is now, so nothing the
+    /// latest save took out (activity, names) is left in the copy before it.
+    func scrubBackup()
+    /// Removes the unreadable files this store set aside. Returns the ones
+    /// that could not be removed.
+    func removeSetAsideCopies() -> [URL]
 }
 
 extension SessionStore {
+    func scrubBackup() {}
+    func removeSetAsideCopies() -> [URL] { [] }
     var loadProblem: SessionLoadProblem? { nil }
     /// Whether the latest save failed to reach the disk. A store that cannot
     /// fail need not say so.
@@ -305,6 +313,29 @@ final class FileSessionStore: SessionStore {
         } catch {
             lastSaveFailed = true
         }
+    }
+
+    func scrubBackup() {
+        let fm = FileManager.default
+        if let current = try? Data(contentsOf: url) {
+            try? current.write(to: backupURL, options: .atomic)
+        } else {
+            try? fm.removeItem(at: backupURL)
+        }
+    }
+
+    func removeSetAsideCopies() -> [URL] {
+        let folder = url.deletingLastPathComponent()
+        let prefix = url.deletingPathExtension().lastPathComponent + ".unreadable-"
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        var left: [URL] = []
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix("." + url.pathExtension) {
+            let file = folder.appendingPathComponent(name)
+            do { try FileManager.default.removeItem(at: file) }
+            catch CocoaError.fileNoSuchFile {}
+            catch { left.append(file) }
+        }
+        return left
     }
 
     /// The record in `data`, or nil when it is not one. A file whose session
@@ -836,18 +867,28 @@ final class SessionEngine {
     }
 
     /// Clear the running session too when history is cleared or disabled.
+    /// An end that could still be undone is let go (undoing it would bring
+    /// back what was cleared), and the session file's backup is made the
+    /// file as it is now, so it holds nothing that was cleared either.
     func clearCurrentActivity() {
-        guard var session else { return }
-        for appID in session.foreground.keys where session.blocks[appID] == nil && session.quitCounts[appID] == nil {
-            session.names.removeValue(forKey: appID)
+        undoableEnd = nil
+        if var session {
+            for appID in session.foreground.keys where session.blocks[appID] == nil && session.quitCounts[appID] == nil {
+                session.names.removeValue(forKey: appID)
+            }
+            session.foreground = [:]
+            session.activity = nil
+            session.activitySegments = nil
+            session.activityTimelineTruncated = nil
+            self.session = session
+            save()
         }
-        session.foreground = [:]
-        session.activity = nil
-        session.activitySegments = nil
-        session.activityTimelineTruncated = nil
-        self.session = session
-        save()
+        store?.scrubBackup()
     }
+
+    /// Clear history's part of the session file: the unreadable copies set
+    /// aside beside it. Returns the ones that could not be removed.
+    func removeSetAsideCopies() -> [URL] { store?.removeSetAsideCopies() ?? [] }
 
     /// An app excluded in Settings disappears from the running checkpoint,
     /// including the older app-total field used by existing Stats views.
@@ -891,6 +932,13 @@ final class SessionEngine {
     /// Turning off names removes them from the active checkpoint as well as
     /// the controller's transient probe cache. Finished history is retained.
     func removeCurrentActivityTitles() {
+        // An end that can still be undone keeps its session: names out of it too.
+        if var undoable = undoableEnd {
+            undoable.state.activity = undoable.state.activity.map(ActivityRedaction.withoutTitles)
+            undoable.state.activitySegments = undoable.state.activitySegments.map(ActivityRedaction.withoutTitles)
+            undoableEnd = undoable
+        }
+        defer { store?.scrubBackup() }
         guard var session, session.activity != nil || session.activitySegments != nil else { return }
         if let activity = session.activity {
             session.activity = ActivityRedaction.withoutTitles(activity)
