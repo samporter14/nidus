@@ -132,8 +132,17 @@ final class ActivityRecorder {
     /// Today's record isn't on disk: the last write of it failed, or its file
     /// could not be read. What's in memory stays unsaved and is tried again.
     private(set) var savesFailing = false {
-        didSet { if savesFailing != oldValue { onSaveTrouble(savesFailing) } }
+        didSet { if savesFailing != oldValue { onSaveTrouble(saveTrouble) } }
     }
+    /// The last clear, removal of names or prune could not finish, so some
+    /// day files may still hold what it should have taken away. Nothing in
+    /// memory can be written again to fix it, so it is shown as save trouble
+    /// until a later one finishes.
+    private(set) var cleanupFailing = false {
+        didSet { if cleanupFailing != oldValue { onSaveTrouble(saveTrouble) } }
+    }
+    /// Anything about the day files that Settings should warn about.
+    var saveTrouble: Bool { savesFailing || cleanupFailing }
     /// Today's file was there but could not be read. Until it can be, it is
     /// not written over; once it can, this run's time is added to it.
     private var todayUnreadable = false
@@ -229,7 +238,12 @@ final class ActivityRecorder {
     /// periodic save writes the latest state again; nothing older is queued,
     /// so a clear in between is never undone.
     private func writeFinished(_ outcome: ActivityDayStore.Outcome) {
-        guard let day = outcome.day else { return }
+        // A clear, a removal of names or a prune: no day of its own, and
+        // nothing to try again from here, but a failure must not go unsaid.
+        guard let day = outcome.day else {
+            cleanupFailing = !outcome.succeeded
+            return
+        }
         if day != log.day { pastWriteFinished(outcome); return }
         if outcome.succeeded {
             if !todayUnreadable { savesFailing = false }
@@ -263,6 +277,20 @@ final class ActivityRecorder {
         guard let lastDetail, lastDetail.id == id, lastDetail.pid == pid,
               (0..<Self.detailLifetime).contains(clock().timeIntervalSince(lastDetail.at)) else { return nil }
         return lastDetail.detail
+    }
+
+    /// What the stretch open now says about this app's window: the last read
+    /// the recorder took, kept until a read says otherwise. A running session
+    /// falls back on it once `detail(forApp:pid:)` has gone stale, since with
+    /// nobody typing the recorder reads only every `quietProbeInterval`, far
+    /// longer than a read stays fresh, and a session's record of silent
+    /// reading would otherwise lose its site and title. nil for another app
+    /// or process, a stretch still waiting for its first read, or one with
+    /// nothing to say.
+    func openStretchDetail(forApp id: String, pid: pid_t) -> ActivityDetail? {
+        guard let open, open.segment.appID == id, open.pid == pid, !open.awaitingFirstRead,
+              open.segment.site != nil || open.segment.title != nil else { return nil }
+        return ActivityDetail(site: open.segment.site, title: open.segment.title)
     }
 
     // MARK: Lifecycle
@@ -604,7 +632,7 @@ final class ActivityRecorder {
             // Retention may already have removed a day. Never recreate it.
             guard var previous = store.load(day: day),
                   previous.trim(after: end, continuityAtLeast: recent.floor) else { continue }
-            store.enqueue(.write(previous))
+            writePast(previous)
             onSave()
         }
         recentDays.removeAll()
@@ -676,6 +704,18 @@ final class ActivityRecorder {
             Self.logger.error("Gave up on unsaved time for a past day: too many days are waiting")
             retained[oldest] = nil
         }
+    }
+
+    /// Writes a whole past day that was read from its file (or had none)
+    /// and changed: held in `retained` until the write lands, so one that
+    /// fails is tried again (`retryPast`) rather than lost. Handed to the
+    /// store before the bound is applied, so a day older than every held one
+    /// is still written once.
+    private func writePast(_ day: ActivityDayLog) {
+        retained[day.day] = RetainedDay(log: day, whole: true)
+        lastPastTry = lastPastTry ?? clock()
+        flushPast(day.day)
+        limitRetained()
     }
 
     /// Hands a held day to the store. A write already out is overtaken by
@@ -875,14 +915,14 @@ final class ActivityRecorder {
             switch store.loadFile(day: day) {
             case .loaded(var onDisk):
                 edit(&onDisk)
-                store.enqueue(.write(onDisk))
+                writePast(onDisk)
                 pastDayEdits[day, default: 0] += 1
                 onSave()
             case .absent:
                 var fresh = ActivityDayLog(day: day)
                 edit(&fresh)
                 guard !fresh.isEmpty else { return }
-                store.enqueue(.write(fresh))
+                writePast(fresh)
                 pastDayEdits[day, default: 0] += 1
                 onSave()
             case .corrupt, .inaccessible:
@@ -990,8 +1030,14 @@ final class ActivityRecorder {
         } else if current.segment.url != nil, detailURL != nil,
                   !ActivityTimeline.samePage(current.segment.url, detailURL) {
             change(to: site, title: title, url: detailURL, at: t)
-        } else if current.segment.site == site, title == nil || current.segment.title == nil {
+        } else if current.segment.site == site,
+                  current.segment.title == nil || (title == nil && !Self.namesItsWindow(app.id)) {
             // A name arriving late, or one read that returned none.
+            // A coding or document app's read that names nothing is a real
+            // answer, though (a shell at the home folder, the document
+            // closed): keeping the old name would bill the next hour to a
+            // project left behind. A window it couldn't read at all comes
+            // back as a failed read instead (ActivityProbe.detail).
             open?.segment.title = title ?? current.segment.title
             open?.segment.url = detailURL ?? current.segment.url
         } else if current.segment.site != site || current.segment.title != title {
@@ -999,6 +1045,12 @@ final class ActivityRecorder {
         } else {
             open?.segment.url = detailURL ?? current.segment.url
         }
+    }
+
+    /// Apps whose read is the focused window's title alone, so no title
+    /// means the window names nothing, not that the name is still coming.
+    static func namesItsWindow(_ bundleID: String) -> Bool {
+        ActivityProjectTitle.isProjectApp(bundleID) || ActivityProbe.documentApps.contains(bundleID)
     }
 
     private func change(to site: String?, title: String?, url: String? = nil, at t: Date) {

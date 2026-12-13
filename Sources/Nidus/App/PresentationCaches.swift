@@ -17,17 +17,20 @@ struct HistorySummaryCache {
     }
 
     private var context: Context?
-    private var cachedStats: FocusStats?
+    /// Kept with the apps hidden from it, so excluding one recounts.
+    private var cachedStats: (excluded: Set<String>, stats: FocusStats)?
     private var cachedBotanicalWeek: FocusBotanicalWeek?
     private var cachedProject: (id: UUID, summary: ProjectSummary)?
     private var cachedRoster: ProjectSummary.Roster?
 
-    mutating func stats(version: Int, now: Date = Date(), calendar: Calendar = .current,
+    /// `excluded`: apps left out of Activity, hidden here too ("Where you
+    /// focused" lists them otherwise), as the history export hides them.
+    mutating func stats(version: Int, now: Date = Date(), calendar: Calendar = .current, excluded: Set<String> = [],
                         sessions: @autoclosure () -> [SessionEntry]) -> FocusStats {
         updateContext(version: version, now: now, calendar: calendar)
-        if let cachedStats { return cachedStats }
-        let result = FocusStats(sessions: sessions(), now: now, calendar: calendar)
-        cachedStats = result
+        if let cachedStats, cachedStats.excluded == excluded { return cachedStats.stats }
+        let result = FocusStats(sessions: sessions().map { $0.hiding(excluded) }, now: now, calendar: calendar)
+        cachedStats = (excluded, result)
         return result
     }
 

@@ -91,6 +91,7 @@ extension NidusModel {
         categories.removeAll { $0.id == id }
         selectedCategoryIDs.removeAll { $0 == id }
         pruneActivityOverrides(of: id)
+        recountAwayLabels(from: id, to: nil)
         host?.workspace.goBackInSettings()
     }
 
@@ -122,6 +123,7 @@ extension NidusModel {
         var overrides = activityOverrides
         overrides.moveCategory(id, to: target.id)
         if overrides != activityOverrides { activityOverrides = overrides }
+        recountAwayLabels(from: id, to: target.id)
         categories.removeAll { $0.id == id }
         host?.workspace.goBackInSettings()
     }
@@ -131,6 +133,12 @@ extension NidusModel {
         var overrides = activityOverrides
         overrides.removeCategory(id)
         if overrides != activityOverrides { activityOverrides = overrides }
+    }
+
+    /// Time away labelled into a category that is gone follows it.
+    private func recountAwayLabels(from id: String, to target: String?) {
+        let labels = AwayLabel.recounting(awayLabels, from: id, to: target)
+        if labels != awayLabels { awayLabels = labels }
     }
 }
 

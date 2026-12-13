@@ -21,12 +21,16 @@ enum AwayCardText {
     }
 
     /// "10:12–10:59 AM", or "11:40 AM–12:20 PM" when the two sides differ.
+    /// A gap across midnight names both days ("Tue 10:40 PM–Wed 7:10 AM"),
+    /// or the times alone would read as one stretch of a single day.
     static func times(_ gap: DateInterval, calendar: Calendar = .current) -> String {
+        let sameDay = calendar.isDate(gap.start, inSameDayAs: gap.end)
         func parts(_ date: Date, meridiem: Bool) -> String {
-            let format = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour(.defaultDigits(amPM: meridiem ? .abbreviated : .omitted)).minute()
+            var format = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour(.defaultDigits(amPM: meridiem ? .abbreviated : .omitted)).minute()
+            if !sameDay { format = format.weekday(.abbreviated) }
             return date.formatted(format)
         }
-        let sameHalf = (calendar.component(.hour, from: gap.start) < 12) == (calendar.component(.hour, from: gap.end) < 12)
+        let sameHalf = sameDay && (calendar.component(.hour, from: gap.start) < 12) == (calendar.component(.hour, from: gap.end) < 12)
         return parts(gap.start, meridiem: !sameHalf) + "–" + parts(gap.end, meridiem: true)
     }
 

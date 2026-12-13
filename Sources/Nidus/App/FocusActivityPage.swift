@@ -110,6 +110,13 @@ struct FocusActivityPage: View {
     /// matched against.
     private var liveProjectID: UUID? { model.controller?.engine.session?.plan.projectID }
 
+    /// The running session's focused time so far, for "In focus".
+    private var liveFocused: TimeInterval {
+        guard liveFocus != nil, let engine = model.controller?.engine else { return 0 }
+        return ActivityFilterScope.liveFocused(start: engine.session?.startedAt, elapsed: engine.elapsed,
+                                               sessionProjectID: liveProjectID, filter: projectID, in: requestedInterval)
+    }
+
     /// The running session's bar, or nil when the project filter excludes it.
     private var filteredLiveFocus: ActivityRibbon.Focus? {
         ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: projectID) ? liveFocus : nil
@@ -312,13 +319,14 @@ struct FocusActivityPage: View {
     private func overview(_ scope: ActivityScope, sessions: [SessionEntry]) -> some View {
         let totals = scope.totals
         let allDay = scope.hasDailyRecords && !focusOnly && projectID == nil
-        let lines = comparisonLines(totals, allDay: allDay)
+        let focused = totals.focused + liveFocused
+        let lines = comparisonLines(totals, focused: focused, allDay: allDay)
         return NidusSettingsCard {
             HStack(alignment: .center, spacing: 0) {
                 ActivityFigure(label: allDay ? "At the Mac" : "Observed", value: ActivityDuration.string(totals.observed),
                                color: Solanum.ink, comparison: lines.observed)
                 Divider().frame(height: 42)
-                ActivityFigure(label: "In focus", value: ActivityDuration.string(totals.focused),
+                ActivityFigure(label: "In focus", value: ActivityDuration.string(focused),
                                color: Solanum.clayText, comparison: lines.focused)
             }
             .padding(.top, 8)
@@ -343,7 +351,7 @@ struct FocusActivityPage: View {
     /// view cut to focus or a project, whose totals are narrower than a day.
     private func targetRows(allDay: Bool) -> [CategoryTargetProgress] {
         guard allDay else { return [] }
-        let days = period == .today ? 1 : CategoryTarget.trackedDays(displayedScope.totals.trackedDays, in: requestedInterval,
+        let days = period == .today ? 1 : CategoryTarget.trackedDays(displayedScope.countedDays(calendar: calendar), in: requestedInterval,
                                                                      now: effectiveNow, calendar: calendar)
         return CategoryTargetProgress.rows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
             + CategoryTargetProgress.allowanceRows(totals: displayedCategories, categorizer: displayedCategorizer, days: days)
@@ -518,7 +526,7 @@ struct FocusActivityPage: View {
 
     /// The quiet lines under the figures, or nil for a figure with too little
     /// history behind it.
-    private func comparisonLines(_ totals: ActivityTotals, allDay: Bool) -> (observed: String?, focused: String?) {
+    private func comparisonLines(_ totals: ActivityTotals, focused: TimeInterval, allDay: Bool) -> (observed: String?, focused: String?) {
         let day = requestedInterval.start
         guard period == .today, comparisonHistory.day == day else { return (nil, nil) }
         let weekday = ActivityComparison.weekdayName(of: day, calendar: calendar)
@@ -527,9 +535,9 @@ struct FocusActivityPage: View {
             ? ActivityComparison.phrase(value: totals.observed, history: comparisonHistory.observed, weekday: weekday, inProgress: inProgress,
                                         format: ActivityDuration.string)
             : nil
-        let focused = ActivityComparison.phrase(value: totals.focused, history: comparisonHistory.focused, weekday: weekday, inProgress: inProgress,
-                                                format: ActivityDuration.string)
-        return (observed, focused)
+        let focusedLine = ActivityComparison.phrase(value: focused, history: comparisonHistory.focused, weekday: weekday, inProgress: inProgress,
+                                                    format: ActivityDuration.string)
+        return (observed, focusedLine)
     }
 
     /// The earlier same weekdays' figures: focus from the saved sessions, and
@@ -1182,6 +1190,9 @@ struct ActivityCacheKey: Equatable, Sendable {
     /// What the scope is built from; the rest only changes how it's grouped.
     struct Scope: Equatable {
         let awayLabels: [AwayLabel]
+        /// Labelled time away is put in its category as the scope is built,
+        /// so a category deleted or added means building it again.
+        let categoryIDs: [String]
         let version: Int
         let dayVersion: Int
         let start: Date
@@ -1193,7 +1204,7 @@ struct ActivityCacheKey: Equatable, Sendable {
         let awayEdits: Int
     }
     var scope: Scope {
-        Scope(awayLabels: awayLabels, version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
+        Scope(awayLabels: awayLabels, categoryIDs: categories.map(\.id), version: version, dayVersion: dayVersion, start: start, end: end, projectID: projectID,
               focusOnly: focusOnly, excluded: excluded, includeTimeline: includeTimeline, awayEdits: awayEdits)
     }
 

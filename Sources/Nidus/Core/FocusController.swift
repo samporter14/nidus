@@ -591,7 +591,7 @@ final class FocusController: ObservableObject {
 
     /// Republishes whether anything failed to save.
     func refreshSaveTrouble() {
-        let failing = engine.saveFailed || history.saveFailed || activityRecorder.savesFailing
+        let failing = engine.saveFailed || history.saveFailed || activityRecorder.saveTrouble
         if failing != changesNotSaved { changesNotSaved = failing }
     }
 
@@ -679,7 +679,10 @@ final class FocusController: ObservableObject {
         }
         var detail: ActivityDetail?
         if sharedRead {
+            // A stale read falls back on the stretch the recorder has open on
+            // this same window, which is what the all-day record says now.
             detail = activityRecorder.detail(forApp: bundleID, pid: app.processIdentifier)
+                ?? activityRecorder.openStretchDetail(forApp: bundleID, pid: app.processIdentifier)
         } else if let cached = activityDetailApp, cached.id == bundleID, cached.pid == app.processIdentifier,
            let at = activityDetailAt, now.timeIntervalSince(at) < 5 {
             detail = activityDetail

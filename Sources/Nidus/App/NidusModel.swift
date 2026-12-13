@@ -1098,7 +1098,7 @@ extension NidusModel {
 
     /// Recount only when history or its calendar day changes, not each tick.
     var stats: FocusStats {
-        historySummaryCache.stats(version: controller?.historyVersion ?? 0,
+        historySummaryCache.stats(version: controller?.historyVersion ?? 0, excluded: activityExcludedApps,
                                   sessions: controller?.history.sessions ?? [])
     }
 

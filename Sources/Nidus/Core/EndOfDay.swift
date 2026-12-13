@@ -133,6 +133,13 @@ enum EndOfDay {
         return true
     }
 
+    /// The day's recorded time, as the card's total counts it: time at the
+    /// Mac and labelled time away. Whether the card is due goes by this too,
+    /// so a day spent mostly away still gets one.
+    static func recordedSeconds(of log: ActivityDayLog) -> TimeInterval {
+        log.seconds + log.awaySeconds
+    }
+
     // MARK: What
 
     /// The day in numbers. `sessions` may hold other days; only those that
@@ -147,7 +154,7 @@ enum EndOfDay {
         let target = categorizer.targets.first { $0.id == ActivityCategorizer.workID }?.target
         let today = sessions.filter { calendar.isDate($0.start, inSameDayAs: now) }
         return EndOfDaySummary(
-            total: log.seconds + log.awaySeconds,
+            total: recordedSeconds(of: log),
             work: work,
             workTarget: target,
             workGroup: target != nil && workGroup != work ? workGroup : nil,

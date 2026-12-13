@@ -55,7 +55,7 @@ extension NidusModel {
         guard !isActive, host?.hud.isShowing == false else { return }
         let log = controller.activityRecorder.today().hiding(controller.activityExcludedApps)
         guard log.day == day else { return }
-        guard EndOfDay.isDue(now: now, settings: settings, lastShownDay: ledger, recordedSeconds: log.seconds,
+        guard EndOfDay.isDue(now: now, settings: settings, lastShownDay: ledger, recordedSeconds: EndOfDay.recordedSeconds(of: log),
                              sessionRunning: false, secondsSinceInput: controller.activityRecorder.secondsSinceInput,
                              calendar: calendar) else { return }
         let categorizer = activityCategorizer
