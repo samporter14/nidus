@@ -125,17 +125,25 @@ struct FocusActivityPage: View {
     var body: some View {
         let rangeSessions = displayedSessions
         let scope = displayedScope
-        let isEmpty = rangeSessions.isEmpty && !scope.hasStretches && scope.totals.observed == 0
+        let shape = ActivityPageShape(sessions: rangeSessions.count, hasStretches: scope.hasStretches,
+                                      observed: scope.totals.observed, away: scope.awayEntries.count)
         return ScrollViewReader { proxy in
             NidusSettingsPage(jumpPage: SettingsTab.activity.pageID) {
                 hero
                 filters(scope)
-                if isEmpty {
+                // The day's highlight stands on its own, Mac time or none.
+                if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
+                    ActivityDayHighlight(text: highlight)
+                }
+                switch shape {
+                case .empty:
                     emptyState
-                } else {
-                    if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
-                        ActivityDayHighlight(text: highlight)
-                    }
+                case .awayOnly:
+                    // No Mac time, only labelled time away: the day with its
+                    // labels, which the ribbon lets you change, and their totals.
+                    if period == .today { dayRibbon(scope, sessions: rangeSessions) }
+                    awayList(scope)
+                case .full:
                     overview(scope, sessions: rangeSessions)
                     if period == .today {
                         dayRibbon(scope, sessions: rangeSessions)
@@ -160,7 +168,7 @@ struct FocusActivityPage: View {
                     .id(ActivitySettingsAnchor.tracking)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if !isEmpty {
+                if shape == .full {
                     ActivitySectionBar(sections: ActivitySection.shown(for: period), tracker: tracker) { jump(to: $0, using: proxy) }
                 }
             }
@@ -1125,6 +1133,26 @@ struct ActivitySummary: Sendable {
         uncategorized = ActivityUncategorized.items(stretches: scope.categoryStretches, rows: scope.categoryRows.map(\.row),
                                                     using: categorizer, overrides: key.overrides)
         filtered = filter.map { scope.totals(in: $0, using: categorizer, calendar: calendar) }
+    }
+}
+
+/// What the Activity page shows for a range.
+enum ActivityPageShape: Equatable {
+    /// Nothing at all: the empty card.
+    case empty
+    /// No time at the Mac and no session, but labelled time away: the day's
+    /// ribbon (where a label is changed or removed) and the labels' totals,
+    /// without charts of Mac time that would all read zero.
+    case awayOnly
+    /// Everything.
+    case full
+
+    init(sessions: Int, hasStretches: Bool, observed: TimeInterval, away: Int) {
+        if sessions > 0 || hasStretches || observed > 0 {
+            self = .full
+        } else {
+            self = away > 0 ? .awayOnly : .empty
+        }
     }
 }
 

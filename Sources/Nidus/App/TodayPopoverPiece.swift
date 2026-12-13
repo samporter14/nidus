@@ -119,11 +119,12 @@ struct TodayPopoverPiece: View {
         }
     }
 
-    /// "5h 12m · 1h 40m in focus"; either part is left out when it is zero.
+    /// "5h 12m · 1h 40m in focus · 30m away"; any part is left out when it is zero.
     static func totals(_ overview: TodayOverview) -> String {
         var parts: [String] = []
         if overview.atMac > 0 { parts.append(ActivityDuration.string(overview.atMac)) }
         if overview.focused > 0 { parts.append(ActivityDuration.string(overview.focused) + " in focus") }
+        if overview.away > 0 { parts.append(ActivityDuration.string(overview.away) + " away") }
         return parts.joined(separator: " \u{00B7} ")
     }
 }
