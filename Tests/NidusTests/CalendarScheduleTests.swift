@@ -607,6 +607,36 @@ struct CalendarSchedulerTests {
         #expect(s.host.started.first?.end == at("2026-03-09T10:15:00-07:00"))
     }
 
+    /// Review 2026-12-12: a 9–12 block shortened to 10:30, then Nidus
+    /// relaunched at 9:00, started all 180 minutes. The shortened run is held
+    /// in memory only (README, "Limits"), so after a relaunch nothing starts.
+    @Test func aRelaunchAfterShorteningDoesNotStartTheWholeWindow() throws {
+        let s = Rig(events: [tenThirty])
+        s.go("2026-03-09T08:59:00-07:00")
+        s.sayAt("2026-03-09T08:59:30-07:00")
+        s.scheduler.shorten(s.host.cards[0].run)
+        #expect(s.host.scheduleHandled["deep"] == at("2026-03-09T09:00:00-07:00"), "the full run is dealt with")
+        let clock = s.clock
+        let relaunched = FocusScheduler(host: s.host, now: { clock.now }, calendar: { losAngeles })
+        s.sayAt("2026-03-09T09:00:01-07:00")
+        relaunched.evaluate(.launch)
+        #expect(s.host.started.isEmpty)
+        s.sayAt("2026-03-09T09:30:00-07:00")
+        relaunched.evaluate(.wake)
+        #expect(s.host.started.isEmpty, "the original run is not made up")
+    }
+
+    @Test func withoutARelaunchTheShortenedRunStartsOnce() throws {
+        let s = Rig(events: [tenThirty])
+        s.go("2026-03-09T08:59:00-07:00")
+        s.scheduler.shorten(s.host.cards[0].run)
+        s.go("2026-03-09T09:00:00-07:00")
+        #expect(s.host.started.map(\.minutes) == [90])
+        s.host.isSessionOrBreakOn = false
+        s.go("2026-03-09T09:05:00-07:00", .wake)
+        #expect(s.host.started.count == 1)
+    }
+
     // MARK: Delay
 
     @Test func delayStartsTheBlockWhenTheMeetingEndsAndKeepsTheEnd() throws {

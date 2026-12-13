@@ -305,7 +305,10 @@ final class FocusScheduler {
         // behind the lock screen it waits, and on unlock the usual late-start
         // rule decides (it starts if at least five minutes of it are left).
         var waiting: Set<String> = []
-        for run in runs where !FocusSchedule.isHandled(run, in: handled) {
+        // A shortened run starts where its scheduled run did, which was
+        // marked dealt with when it was shortened: the adjustment, held only
+        // in memory, is what lets it start (once; it is dropped below).
+        for run in runs where !FocusSchedule.isHandled(run, in: handled) || adjustments[run.schedule.id]?.run.start == run.start {
             if host.isScreenLocked, adjustments[run.schedule.id]?.run.start == run.start {
                 waiting.insert(run.schedule.id)
                 host.logSchedule("Adjusted start waiting: the screen is locked")
@@ -496,6 +499,11 @@ final class FocusScheduler {
             let time = ScheduleConflict.clock(target, calendar: calendar)
             switch choice {
             case .shorten:
+                // The full run is dealt with too, and the record of that is
+                // kept: a relaunch drops the shortened run (README, "Limits")
+                // and must not start the whole window in its place. Only the
+                // shortened run, held here, may start.
+                markHandled(current, host: host)
                 adjustments[id] = Adjustment(original: base, run: FocusSchedule.Occurrence(schedule: schedule, start: current.start, end: target))
                 host.logSchedule("Scheduled session will end at \(time), before a meeting")
             case .delay:
