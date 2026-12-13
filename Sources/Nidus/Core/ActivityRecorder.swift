@@ -834,11 +834,14 @@ final class ActivityRecorder {
 
     /// Labels time away. The part on each day goes in that day's file; it
     /// never covers recorded time, the stretch still open included.
-    func labelAway(_ interval: DateInterval, with label: AwayLabel) {
+    /// `alsoTaken`: time the day's file doesn't hold but a session's own
+    /// record does, which a label must not cover either.
+    func labelAway(_ interval: DateInterval, with label: AwayLabel, alsoTaken: [DateInterval] = []) {
         let t = clock()
         let openInterval = open.flatMap { closing($0, at: creditedEnd(at: t)) }.map { DateInterval(start: $0.start, end: $0.end) }
+        let taken = (openInterval.map { [$0] } ?? []) + alsoTaken
         for (day, piece) in ActivityAway.split(interval, calendar: calendar) {
-            change(day: day) { $0.label(piece, with: label, alsoTaken: openInterval.map { [$0] } ?? []) }
+            change(day: day) { $0.label(piece, with: label, alsoTaken: taken) }
         }
     }
 

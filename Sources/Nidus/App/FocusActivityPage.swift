@@ -464,15 +464,18 @@ struct FocusActivityPage: View {
         let day = log.day
         // Never later than now, and never beyond what the ribbon shows.
         let bounds = DateInterval(start: ribbon.span.start, end: max(ribbon.span.start, min(ribbon.span.end, effectiveNow)))
+        // The ribbon draws sessions' own records too: the same time is taken
+        // for the gap offered and for the label saved.
+        let sessionOnly = displayedScope.sessionOnlyIntervals
         return ActivityAwayActions(
             labels: model.awayLabels,
-            gapAt: { log.unlabelledGap(at: $0, within: bounds) },
+            gapAt: { log.unlabelledGap(at: $0, within: bounds, alsoTaken: sessionOnly) },
             label: { interval, label in
-                recorder.labelAway(interval, with: label)
+                recorder.labelAway(interval, with: label, alsoTaken: sessionOnly)
                 awayEdits += 1
             },
             remove: { id in
-                recorder.removeAway(id: id, day: day)
+                recorder.removeAway(id: ActivityScope.savedAwayID(id), day: day)
                 awayEdits += 1
             })
     }
