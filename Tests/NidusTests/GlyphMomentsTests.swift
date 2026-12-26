@@ -37,8 +37,8 @@ struct GlyphMomentsTests {
     }
 
     @Test func restingStatesShowNoVirionExceptTheLatentOne() {
-        #expect(!GlyphState.particle.virions.contains(where: \.isShown))
-        #expect(!GlyphState.brain.virions.contains(where: \.isShown))
+        #expect(!GlyphState.particle.virions.contains(where: { $0.isShown }))
+        #expect(!GlyphState.brain.virions.contains(where: { $0.isShown }))
         #expect(GlyphMoments.latent.virions.filter(\.isShown).count == 1)
         #expect(GlyphMoments.isLatent(GlyphMoments.latent))
         #expect(!GlyphMoments.isLatent(.brain))

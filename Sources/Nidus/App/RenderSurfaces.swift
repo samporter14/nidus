@@ -443,10 +443,6 @@ enum CaptureSurfaces {
         }
         let directory = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        if arguments.contains("--render-virus-moments") {
-            renderVirusMoments(in: directory)
-            return NSApp.terminate(nil)
-        }
         let settings = SettingsWindowController()
         let host = NidusHost(settings: settings)
         let model = NidusModel()
