@@ -735,8 +735,10 @@ final class NidusModel: NSObject, ObservableObject {
         case .resumed:
             host?.hud.dismiss(id: Self.stillPausedHUDID)
             menuBar?.sync()
-        case .paused, .breakEnded:
+        case .paused:
             menuBar?.sync()
+        case .breakEnded:
+            menuBar?.breakDidEnd()
         default:
             break
         }

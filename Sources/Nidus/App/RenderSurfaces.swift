@@ -20,7 +20,7 @@ enum RenderSurfaces {
     private static let arguments = ProcessInfo.processInfo.arguments
 
     static var directory: URL? {
-        guard let index = arguments.firstIndex(where: { $0 == "--render-surfaces" || $0 == "--render-brick-surfaces" || $0 == "--render-activity-surfaces" || $0 == "--render-polish-surfaces" || $0 == "--render-popover-surfaces" || $0 == "--render-flip-clock" }),
+        guard let index = arguments.firstIndex(where: { $0 == "--render-surfaces" || $0 == "--render-brick-surfaces" || $0 == "--render-activity-surfaces" || $0 == "--render-polish-surfaces" || $0 == "--render-popover-surfaces" || $0 == "--render-flip-clock" || $0 == "--render-virus-moments" }),
               index + 1 < arguments.count else { return nil }
         return URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
     }
@@ -31,12 +31,17 @@ enum RenderSurfaces {
         ProcessInfo.processInfo.arguments.contains("--render-brick-surfaces") ||
         ProcessInfo.processInfo.arguments.contains("--render-activity-surfaces") ||
         ProcessInfo.processInfo.arguments.contains("--render-popover-surfaces") ||
-        ProcessInfo.processInfo.arguments.contains("--render-flip-clock")
+        ProcessInfo.processInfo.arguments.contains("--render-flip-clock") ||
+        ProcessInfo.processInfo.arguments.contains("--render-virus-moments")
     }
 
     static func run() {
         guard let directory else { return NSApp.terminate(nil) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if arguments.contains("--render-virus-moments") {
+            renderVirusMoments(in: directory)
+            return NSApp.terminate(nil)
+        }
         let settings = SettingsWindowController()
         let host = NidusHost(settings: settings)
         let model = NidusModel()
