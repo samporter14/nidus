@@ -38,7 +38,7 @@ enum ActivityDestination: Hashable {
         case .day(let date): FocusActivityPage(model: model, initialDay: date)
         case .session(let id):
             if let entry = model.activitySessions.first(where: { $0.id == id }) {
-                ActivitySessionRecap(entry: entry)
+                ActivitySessionRecap(entry: entry, showsDone: false)
             } else {
                 ContentUnavailableView("Session no longer available", systemImage: "clock")
             }

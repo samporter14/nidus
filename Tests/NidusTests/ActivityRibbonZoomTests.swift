@@ -63,6 +63,39 @@ import Testing
         }
     }
 
+    @Test func aLightZoomKeepsTheDaysBlocksUntilThreeHoursAreOnScreen() {
+        let pages = [stretch(9, 9.25, "One"), stretch(9.25, 9.5, "Two")]
+        let day = ActivityRibbon(stretches: pages, sessions: [], day: span(0, 24), now: at(17), calendar: calendar)
+        let fit = ActivityRibbonViewport(span: day.span)
+        let light = ActivityRibbonViewport(span: day.span, zoom: fit.scaled(by: 2, at: 0))
+        #expect(light.isZoomed && !light.showsPages)
+        #expect(day.showing(light).blocks == day.blocks)
+        #expect(ActivityRibbonViewport(span: day.span, zoom: span(8, 11)).showsPages)
+        #expect(!ActivityRibbonViewport(span: day.span, zoom: span(8, 11.1)).showsPages)
+        // A short day that fits is not zoomed, so it keeps its blocks too.
+        #expect(!ActivityRibbonViewport(span: span(9, 11)).showsPages)
+    }
+
+    @Test func endLabelsSitFlushAndNoLabelMovesOffItsTime() {
+        func places(_ xs: [CGFloat], _ width: CGFloat = 600) -> [ActivityTickPlacement] {
+            ActivityRibbonViewport.labelPlacements(xs, width: width, halfLabel: 30)
+        }
+        #expect(places([0, 200, 400, 600]) == [.leading, .center, .center, .trailing])
+        #expect(places([12, 212, 412, 590]) == [.hidden, .center, .center, .hidden])
+        // Too close to a flush label to be read apart from it.
+        #expect(places([0, 80, 160, 520, 600]) == [.leading, .hidden, .center, .hidden, .trailing])
+        #expect(places([40, 120]) == [.center, .center])
+        #expect(places([]).isEmpty)
+    }
+
+    @Test func theOverviewPlacesTheVisiblePartWithinTheWholeDay() {
+        let zoom = ActivityRibbonViewport(span: span(8, 18), zoom: span(10.5, 13))
+        #expect(zoom.fraction(of: zoom.visible.start) == 0.25)
+        #expect(zoom.fraction(of: zoom.visible.end) == 0.5)
+        #expect(zoom.fraction(of: at(6)) == 0)
+        #expect(zoom.fraction(of: at(20)) == 1)
+    }
+
     @Test func overlappingSessionsKeepTheirDataButNeverPrintOverAnotherName() {
         let items = [stretch(9, 10, "First"), stretch(9.5, 10.5, "Overlap"), stretch(11, 12, "Last")]
         let day = ActivityRibbon(stretches: items, sessions: [], day: span(0, 24), now: at(17), calendar: calendar)

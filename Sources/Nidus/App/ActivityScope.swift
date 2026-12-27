@@ -392,7 +392,7 @@ struct ActivityRibbon {
     func showing(_ viewport: ActivityRibbonViewport) -> ActivityRibbon {
         var result = self
         result.span = viewport.visible
-        result.blocks = (viewport.isZoomed ? pages : blocks).filter { viewport.containsTime(from: $0.start, to: $0.end) }
+        result.blocks = (viewport.showsPages ? pages : blocks).filter { viewport.containsTime(from: $0.start, to: $0.end) }
         result.away = away.filter { viewport.containsTime(from: $0.start, to: $0.end) }
         result.focus = focus.filter { viewport.containsTime(from: $0.start, to: $0.end) }
         return result

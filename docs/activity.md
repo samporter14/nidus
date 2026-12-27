@@ -16,7 +16,7 @@ Choose **Activity…** from the menu bar or **Open Activity** in **Settings → 
 
 **Review Work** shows which apps, sites, projects and labels counted as work and the rule behind each one. Check the preview before changing a classification. A saved rule affects matching visits across dates, including future visits. You can undo the last change.
 
-On a single day, pinch, Option-scroll or use the zoom buttons to see as little as five minutes. When zoomed in, drag horizontally, scroll sideways or move the slider. Wider blocks show recorded page or document names when space allows. **Fit** restores the full timeline. With the timeline focused, use `+` and `-` to zoom, the left and right arrows to move, and `0` to fit. Switching days resets the zoom.
+On a single day, pinch, Option-scroll or use the zoom buttons to see as little as five minutes. When zoomed in, drag horizontally, scroll sideways or drag the frame on the small overview of the day. With three hours or less on screen, each page and document gets its own block, named when space allows. **Fit** restores the full timeline. With the timeline focused, use `+` and `-` to zoom, the left and right arrows to move, and `0` to fit. Switching days resets the zoom.
 
 The time range beside the zoom buttons is the visible interval. Legend totals still cover the full day with the current filters. Selecting a session or labelling a gap applies to the whole original interval, even when only part of it is visible.
 

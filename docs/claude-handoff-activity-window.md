@@ -2,7 +2,7 @@
 
 ## Start here
 
-The local branch `feature/activity-window-zoom` contains the Activity changes (`2ebd5f6`) and incorporates Nidus 0.8.6 from `main` (`04a1feb`, build 347). The combined build is 349. Its linked checkout is `/Users/posamuel/.codex/worktrees/activity-zoom/nidus`. The main checkout is `/Users/posamuel/Documents/Default Project/nidus`. Review the branch with `git diff 04a1feb...feature/activity-window-zoom` from either checkout. The branch is local. The installed app and main checkout were left in place.
+The local branch `feature/activity-window-zoom` contains the Activity changes (`2ebd5f6`) and incorporates Nidus 0.8.6 from `main` (`04a1feb`, build 347). The combined build is 349. Its linked checkout is `/Users/posamuel/.codex/worktrees/activity-zoom/nidus`. The main checkout is `/Users/posamuel/Documents/Default Project/nidus`. Review the branch with `git diff 04a1feb...feature/activity-window-zoom` from either checkout. Version 0.8.7 on this branch adds the polish from the review: page detail from three hours down, end labels flush with the track, an overview strip in place of the slider, and no Done on a session page that has Back.
 
 Sam wanted Activity in its own window, a zoomable day timeline, and a way to compare alternatives to the filling brain. The brain already fills in timed sessions. The window and zoom are implemented in Swift. The extra icons are an interactive design study awaiting a choice.
 
@@ -10,8 +10,8 @@ Sam wanted Activity in its own window, a zoomable day timeline, and a way to com
 
 - From the menu bar choose **Activity…**. The Today popover, Stats, session links and **Open Activity** in Settings share one resizable window. Its size and position persist. At 780 points and wider, the sidebar follows the visible sections. Below that, the page uses a horizontal row. Projects appears when the current selection has project insights.
 - **⌘F** searches local history. Use **Show this day** on a hit and then **Back** to return to the same search. **Review Work** shows why an item counted and lets you change a saved classification. Those choices still apply across dates. The Work rules button opens Settings. The underlying review, categorization and search features predate this branch.
-- In a single day, pinch or Option-scroll over the track, or use the zoom buttons. Drag, scroll sideways, use the arrows or move the slider to pan. A focused timeline accepts `+`, `-`, `←`, `→` and `0`. Fit shows the original range extended for visible calendar events. The minimum interval is five minutes. Switching dates resets the zoom. The popover keeps its compact timeline.
-- At higher magnification the track uses the recorded page and document blocks before visual grouping. The legend keeps filtered daily totals. Recaps, calendar summaries and time-away edits use the full source intervals. No recording, storage, retention, permission or blocking rules changed.
+- In a single day, pinch or Option-scroll over the track, or use the zoom buttons. Drag, scroll sideways, use the arrows or drag the frame on the overview strip to pan. A focused timeline accepts `+`, `-`, `←`, `→` and `0`. Fit shows the original range extended for visible calendar events. The minimum interval is five minutes. Switching dates resets the zoom. The popover keeps its compact timeline.
+- With three hours or less on screen (`ActivityRibbonViewport.pageDetail`) the track uses the recorded page and document blocks before visual grouping. The legend keeps filtered daily totals. Recaps, calendar summaries and time-away edits use the full source intervals. No recording, storage, retention, permission or blocking rules changed.
 
 ## Implementation map
 

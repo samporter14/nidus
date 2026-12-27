@@ -13,6 +13,11 @@ struct ActivityRibbonViewport {
     let visible: DateInterval
     var isZoomed: Bool { visible != bounds }
 
+    /// At a light zoom the day still reads best as apps. Pages and documents
+    /// get a block each only when this much time or less is on screen.
+    static let pageDetail: TimeInterval = 3 * 3600
+    var showsPages: Bool { isZoomed && visible.duration <= Self.pageDetail }
+
     init(span: DateInterval, events: [CalendarBandItem] = [], zoom: DateInterval? = nil) {
         bounds = events.reduce(span) { frame, item in
             DateInterval(start: min(frame.start, item.start), end: max(frame.end, item.end))
@@ -25,6 +30,11 @@ struct ActivityRibbonViewport {
         if duration == bounds.duration { return bounds }
         let start = max(bounds.start, min(range.start, bounds.end.addingTimeInterval(-duration)))
         return DateInterval(start: start, duration: duration)
+    }
+
+    /// Where a date falls across the whole day, from 0 to 1.
+    func fraction(of date: Date) -> Double {
+        bounds.duration > 0 ? min(1, max(0, date.timeIntervalSince(bounds.start) / bounds.duration)) : 0
     }
 
     func containsTime(from start: Date, to end: Date) -> Bool {
@@ -61,7 +71,25 @@ struct ActivityRibbonViewport {
         }
         return result
     }
+
+    /// Labels at the ends sit flush with the track. One that would spill past
+    /// an end, or crowd a flush one, is left out rather than moved off its time.
+    static func labelPlacements(_ xs: [CGFloat], width: CGFloat, halfLabel: CGFloat) -> [ActivityTickPlacement] {
+        var result = xs.map { x -> ActivityTickPlacement in
+            if x <= 0.5 { return .leading }
+            if x >= width - 0.5 { return .trailing }
+            return x < halfLabel || x > width - halfLabel ? .hidden : .center
+        }
+        let room = halfLabel * 3 + 4
+        let startsFlush = result.first == .leading, endsFlush = result.last == .trailing
+        for index in result.indices where result[index] == .center {
+            if (startsFlush && xs[index] < room) || (endsFlush && xs[index] > width - room) { result[index] = .hidden }
+        }
+        return result
+    }
 }
+
+enum ActivityTickPlacement: Equatable { case leading, center, trailing, hidden }
 
 struct ActivityRibbonZoomControls: View {
     let viewport: ActivityRibbonViewport
@@ -109,11 +137,17 @@ struct ActivityRibbonZoomControls: View {
     }
 }
 
-/// A native slider makes even a five-minute window easy to grab.
+/// The whole day in miniature, with the part on screen framed. Drag the
+/// frame to move, or click elsewhere to center the view there.
 struct ActivityRibbonScrubber: View {
     let viewport: ActivityRibbonViewport
+    let ribbon: ActivityRibbon
     let calendar: Calendar
     let change: (DateInterval) -> Void
+
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// Where in the frame it was grabbed, as a fraction of the day.
+    @State private var grab: Double?
 
     var body: some View {
         let shown = viewport.visible, day = viewport.bounds
@@ -121,14 +155,7 @@ struct ActivityRibbonScrubber: View {
             Button("Earlier", systemImage: "chevron.left") { change(viewport.panned(by: -0.5)) }
                 .disabled(shown.start <= day.start)
                 .help("Show earlier activity (←)")
-            Slider(value: Binding(get: { shown.start.timeIntervalSince(day.start) }, set: {
-                change(DateInterval(start: day.start.addingTimeInterval($0), duration: shown.duration))
-            }), in: 0...max(0, day.duration - shown.duration)) {
-                Text("Time of day")
-            }
-            .labelsHidden()
-            .accessibilityValue(ActivityCallout.timeRange(shown.start, shown.end, calendar: calendar))
-            .help("Move through the day, or drag the timeline")
+            overview
             Button("Later", systemImage: "chevron.right") { change(viewport.panned(by: 0.5)) }
                 .disabled(shown.end >= day.end)
                 .help("Show later activity (→)")
@@ -137,6 +164,64 @@ struct ActivityRibbonScrubber: View {
         .labelStyle(.iconOnly)
         .controlSize(.small)
         .tint(Solanum.clayText)
+    }
+
+    private var overview: some View {
+        let shown = viewport.visible, day = viewport.bounds
+        let lead = viewport.fraction(of: shown.start), trail = viewport.fraction(of: shown.end)
+        return GeometryReader { proxy in
+            let width = proxy.size.width
+            Canvas { context, size in
+                let shape = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4, style: .continuous)
+                var strip = context
+                strip.clip(to: shape)
+                strip.fill(shape, with: .color(Solanum.track(contrast)))
+                for block in ribbon.blocks {
+                    let x = size.width * viewport.fraction(of: block.start), end = size.width * viewport.fraction(of: block.end)
+                    strip.fill(Path(CGRect(x: x, y: 0, width: max(1, end - x), height: size.height)),
+                               with: .color(ActivityInk.series(ribbon.tint(ofSeries: block.series))))
+                }
+                let frame = Self.frame(lead: lead, trail: trail, in: size)
+                for rest in [CGRect(x: 0, y: 0, width: frame.minX, height: size.height),
+                             CGRect(x: frame.maxX, y: 0, width: max(0, size.width - frame.maxX), height: size.height)] {
+                    strip.fill(Path(rest), with: .color(Solanum.raised.opacity(0.7)))
+                }
+                context.stroke(Path(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 3.5, style: .continuous),
+                               with: .color(Solanum.clayText), lineWidth: 1.5)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard width > 0 else { return }
+                    // Test the frame as drawn: at five minutes it is wider than the time it marks.
+                    let start = value.startLocation.x, frame = Self.frame(lead: lead, trail: trail, in: proxy.size)
+                    let held = grab ?? (start >= frame.minX && start <= frame.maxX ? start / width - lead : (trail - lead) / 2)
+                    grab = held
+                    change(DateInterval(start: day.start.addingTimeInterval((value.location.x / width - held) * day.duration),
+                                        duration: shown.duration))
+                }
+                .onEnded { _ in grab = nil })
+        }
+        .frame(height: 14)
+        .pointerStyle(grab == nil ? .grabIdle : .grabActive)
+        .accessibilityElement()
+        .accessibilityLabel("Time of day")
+        .accessibilityValue(ActivityCallout.timeRange(shown.start, shown.end, calendar: calendar))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: change(viewport.panned(by: 0.5))
+            case .decrement: change(viewport.panned(by: -0.5))
+            @unknown default: break
+            }
+        }
+        .help("Drag the frame to move through the day, or click to jump there")
+    }
+
+    /// Wide enough to see and grab, even at five minutes of a long day.
+    private static func frame(lead: Double, trail: Double, in size: CGSize) -> CGRect {
+        let width = max(8, size.width * (trail - lead))
+        let x = min(size.width * lead, size.width - width)
+        return CGRect(x: max(0, x), y: 0, width: min(width, size.width), height: size.height)
     }
 }
 

@@ -99,6 +99,10 @@ extension RenderSurfaces {
         let midday = DateInterval(start: sample.at(11.5), end: sample.at(14.5))
         await shoot(card(sample.ribbon(by: .app, labels: labels), band: .events(items), zoom: midday),
                     width: 600, height: 280, name: "activity-zoomed", in: directory)
+        // A light zoom keeps the day's app blocks, and leaves out a label that would spill past an end.
+        let light = DateInterval(start: sample.at(9.1), end: sample.at(14.6))
+        await shoot(card(sample.ribbon(by: .app, labels: labels), band: .events(items), zoom: light),
+                    width: 600, height: 280, name: "activity-zoomed-halfday", in: directory)
         // Titles off: the events are bars with no names behind them.
         let untitled = CalendarBand.items(sample.events.map { var event = $0; event.title = ""; event.calendarName = ""; return event },
                                           in: sample.interval)

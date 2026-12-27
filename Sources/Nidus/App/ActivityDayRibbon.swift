@@ -110,8 +110,10 @@ struct ActivityDayRibbon: View {
                 calendarStrip(shown, view)
                 focusBars(shown, detailed: view.isZoomed)
                 VStack(alignment: .leading, spacing: 5) {
-                    track(shown, detailed: view.isZoomed)
+                    track(shown, detailed: view.showsPages)
                         .focusable()
+                        // A click focuses it for the keys; only keyboard navigation needs the ring.
+                        .focusEffectDisabled(!NSApplication.shared.isFullKeyboardAccessEnabled)
                         .accessibilityValue(ActivityCallout.timeRange(shown.span.start, shown.span.end, calendar: calendar))
                         .accessibilityHint("Plus and minus zoom, left and right move through the day, zero fits the whole day")
                         .accessibilityAction(named: "Zoom in") { show(base.scaled(by: 2)) }
@@ -134,7 +136,7 @@ struct ActivityDayRibbon: View {
                 }
                 .onEnded { show(base.panned(by: -$0.translation.width / max(1, width))) })
             if view.isZoomed {
-                ActivityRibbonScrubber(viewport: view, calendar: calendar, change: show)
+                ActivityRibbonScrubber(viewport: view, ribbon: ribbon, calendar: calendar, change: show)
             }
             legend(zoomed: view.isZoomed)
         }
@@ -440,15 +442,21 @@ struct ActivityDayRibbon: View {
     private func axis(_ ribbon: ActivityRibbon, _ viewport: ActivityRibbonViewport) -> some View {
         GeometryReader { proxy in
             let ticks = viewport.ticks(width: proxy.size.width, calendar: calendar)
-            ForEach(ticks, id: \.self) { tick in
-                let x = proxy.size.width * ribbon.position(of: tick)
+            let xs: [CGFloat] = ticks.map { proxy.size.width * CGFloat(ribbon.position(of: $0)) }
+            let places = ActivityRibbonViewport.labelPlacements(xs, width: proxy.size.width, halfLabel: viewport.isZoomed ? 26 : 20)
+            let hour = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour()
+            ForEach(Array(ticks.enumerated()), id: \.element) { index, tick in
                 let wholeHour = calendar.component(.minute, from: tick) == 0 && !viewport.isZoomed
-                let style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour()
-                Text(tick.formatted(wholeHour ? style : style.minute()))
+                let label = Text(tick.formatted(wholeHour ? hour : hour.minute()))
                     .font(.solanum(.caption, weight: .medium))
                     .foregroundStyle(Solanum.inkFaint)
                     .fixedSize()
-                    .position(x: min(max(x, 28), proxy.size.width - 28), y: 6)
+                switch places[index] {
+                case .leading: label.frame(width: proxy.size.width, height: 12, alignment: .leading)
+                case .trailing: label.frame(width: proxy.size.width, height: 12, alignment: .trailing)
+                case .center: label.position(x: xs[index], y: 6)
+                case .hidden: EmptyView()
+                }
             }
         }
         .frame(height: 14)

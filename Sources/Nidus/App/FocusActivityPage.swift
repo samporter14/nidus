@@ -1801,6 +1801,8 @@ private struct ActivitySessionRow: View {
 
 struct ActivitySessionRecap: View {
     let entry: SessionEntry
+    /// Off when it is a page of the Activity window, which has Back.
+    var showsDone = true
     @Environment(\.dismiss) private var dismiss
 
     private var items: [FocusActivity] { entry.activity ?? [] }
@@ -1816,14 +1818,16 @@ struct ActivitySessionRecap: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                    .buttonStyle(.bordered)
+            if showsDone {
+                HStack {
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                        .buttonStyle(.bordered)
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
             ScrollView {
                 VStack(alignment: .leading, spacing: 17) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -1855,6 +1859,7 @@ struct ActivitySessionRecap: View {
                     }
                 }
                 .padding(.horizontal, 24)
+                .padding(.top, showsDone ? 0 : 24)
                 .padding(.bottom, 24)
             }
         }
