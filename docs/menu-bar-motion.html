@@ -127,6 +127,14 @@ footer { padding-top: 15px; color: var(--muted) }
            M6.4 12.8 C8.2 12.2 9.6 13 11.2 12.4 C12.4 12 13.2 12.6 14.2 12.2
            M15.4 5 C14.6 6.4 16 7.4 15.2 8.8 M17.6 8 C16.6 9 17.8 10.2 16.8 11.2
            M14.6 15.5 C15.8 15.9 17 15.8 18 15.2"/>
+  <!-- Steady break mark from GlyphMoments.latent in 0.8.6. -->
+  <g id="break-mark">
+    <use href="#brain" stroke="currentColor" stroke-width="1.28205" fill="none" opacity=".45"/>
+    <g opacity=".6">
+      <circle cx="12.2" cy="12.6" r="2.28" stroke="currentColor" stroke-width="1.25" fill="none"/>
+      <circle cx="12.2" cy="12.6" r=".9025" fill="currentColor"/>
+    </g>
+  </g>
   <path id="petal" d="M12 9.2 C8.2 8.6 7.5 2 12 2 C16.5 2 15.8 8.6 12 9.2 Z"/>
   <g id="marks"></g>
 </defs>
@@ -318,7 +326,7 @@ function paint() {
   $('#readout').textContent = `${percent}% · ${left} left`;
   digits.forEach(node => { node.textContent = left; });
   designs.forEach((design, i) => {
-    marks[i].innerHTML = mode === 'break' ? '<use href="#particle"/>' : design.draw(p, i);
+    marks[i].innerHTML = mode === 'break' ? '<use href="#break-mark"/>' : design.draw(p, i);
   });
 }
 function transport() {
@@ -327,7 +335,7 @@ function transport() {
   play.querySelector('span').textContent = playing ? 'Pause' : elapsed >= length ? 'Replay' : 'Play';
   play.setAttribute('aria-label', play.querySelector('span').textContent + ' preview');
   $('#explain').textContent = mode === 'paused' ? 'Paused at 40% opacity. Drag to inspect another point.' :
-    mode === 'break' ? 'All four return to the resting particle for a five-minute break.' :
+    mode === 'break' ? 'All four share the resting brain from Nidus 0.8.6 during a five-minute break.' :
     reduce.checked ? 'The preview advances in 10% steps. Drag for finer control.' :
     'Play 25 minutes in 15 seconds, or drag to compare.';
 }

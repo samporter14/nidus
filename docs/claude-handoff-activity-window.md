@@ -2,7 +2,7 @@
 
 ## Start here
 
-The local branch `feature/activity-window-zoom` starts at `35ec632` (Nidus 0.8.5, build 343). Its linked checkout is `/Users/posamuel/.codex/worktrees/activity-zoom/nidus`. The main checkout is `/Users/posamuel/Documents/Default Project/nidus`. Review the branch with `git diff 35ec632...feature/activity-window-zoom` from either checkout. The branch is local. The installed app and main checkout were left in place.
+The local branch `feature/activity-window-zoom` contains the Activity changes (`2ebd5f6`) and incorporates Nidus 0.8.6 from `main` (`04a1feb`, build 347). The combined build is 349. Its linked checkout is `/Users/posamuel/.codex/worktrees/activity-zoom/nidus`. The main checkout is `/Users/posamuel/Documents/Default Project/nidus`. Review the branch with `git diff 04a1feb...feature/activity-window-zoom` from either checkout. The branch is local. The installed app and main checkout were left in place.
 
 Sam wanted Activity in its own window, a zoomable day timeline, and a way to compare alternatives to the filling brain. The brain already fills in timed sessions. The window and zoom are implemented in Swift. The extra icons are an interactive design study awaiting a choice.
 
@@ -27,7 +27,9 @@ Keep the two route names distinct. `activity` is the Settings tab with Tracking,
 
 ## Menu bar animation options
 
-Open [the offline motion study](menu-bar-motion.html) locally. Play or scrub a simulated 25-minute session, switch appearances and inspect pause, break and reduced-motion states. The 18-pixel examples approximate the native menu bar. They do not change app preferences.
+The installed release advanced from 0.8.5 to 0.8.6 while this work was in progress. Its start, completion, break and wake animations are already in this branch. The native files `FocusMenuBar.swift`, `FocusGlyph.swift`, `FocusGlyphView.swift` and `GlyphMoments.swift` match `04a1feb`. Keep those transitions when evaluating new ways to show progress during the session.
+
+Open [the offline motion study](menu-bar-motion.html) locally. Play or scrub a simulated 25-minute session, switch appearances and inspect pause, break and reduced-motion states. The 18-pixel examples approximate the native menu bar. All four share the quiet break state from 0.8.6. The study focuses on elapsed time and omits the short start, finish and wake transitions. They do not change app preferences.
 
 - **Brain** already fills from the bottom up. `FocusMenuBar.steadyState()` supplies progress for timed sessions and zero for an open-ended one. A pause dims it. The fill mask lives in `Sources/Nidus/Core/FocusGlyphView.swift`. Flip Clock takes over when selected.
 - **Orbit** keeps the existing ribbons and adds an elapsed arc. This is the clearest alternative for reading time at a glance.
@@ -38,9 +40,9 @@ If Sam chooses a new style, keep Brain as the default. Use the existing progress
 
 ## Verification and remaining checks
 
-The complete Swift suite passed with 2,156 tests in 301 suites, including seven in `ActivityRibbonZoomTests` and five in `ActivityWindowTests`. Tests cover zoom and pan bounds, clock-aligned ticks, overlap handling, calendar and away intervals, routes, window lifetime and the two window shortcuts. Existing unrelated test warnings remain in focus setup and filter tests.
+The combined 0.8.6 Swift suite passed with 2,167 tests in 302 suites, including seven in `ActivityRibbonZoomTests`, five in `ActivityWindowTests` and eleven existing animation tests. Tests cover zoom and pan bounds, clock-aligned ticks, overlap handling, calendar and away intervals, routes, window lifetime and the two window shortcuts. Existing unrelated test warnings remain in focus setup and filter tests.
 
-The live Mac demo used fictional records. Verified zoom buttons, horizontal dragging, earlier navigation, keyboard zoom and fit, changing coloring without losing the interval, and changing the day to reset it. Verified a recap sheet, returning from Search via Back with the original zoom, reopening the search query from a result's day, and opening Work rules in Settings then closing only Settings with ⌘W. Clicking Sessions at the bottom now keeps it selected until manual scrolling resumes. A regression test covers overlapping document labels.
+The live Mac demo used fictional records before integrating 0.8.6. After integration, both the Activity and menu-bar renderers ran with sample data. Verified zoom buttons, horizontal dragging, earlier navigation, keyboard zoom and fit, changing coloring without losing the interval, and changing the day to reset it. Verified a recap sheet, returning from Search via Back with the original zoom, reopening the search query from a result's day, and opening Work rules in Settings then closing only Settings with ⌘W. Clicking Sessions at the bottom now keeps it selected until manual scrolling resumes. A regression test covers overlapping document labels.
 
 To reproduce in this checkout, run the following from the repository root. The demo and render flags are debug-only and use fictional data.
 
@@ -49,6 +51,7 @@ swift test --jobs 6 --no-parallel
 swift build --jobs 6
 .build/debug/Nidus --demo activity-filled --open activity
 .build/debug/Nidus --render-activity-surfaces build/Activity-previews
+.build/debug/Nidus --render-virus-moments build/Menu-bar-previews
 ```
 
 The local build used SwiftPM's `--disable-sandbox` option for the managed environment. The standard release command is `Scripts/build-app.sh`, followed by `codesign --verify --deep --strict build/Nidus.app`. The script assigns its build number from the Git commit count and includes the widget. It does not install the app.

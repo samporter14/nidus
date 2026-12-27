@@ -10,7 +10,8 @@
 //
 //  The shapes are FocusGlyph's, point for point, so a ribbon and its fold
 //  have the same number of points and the path animation between them is
-//  the morph itself.
+//  the morph itself. The particle or brain sits in its own layer, so it can
+//  fade and scale apart from the small virions of the moments.
 //
 
 import AppKit
@@ -23,11 +24,17 @@ final class FocusGlyphView: NSView {
 
     private let stage = CALayer()
     private let canvas = CALayer()
+    /// The particle or brain: everything but the virions.
+    private let body = CALayer()
     private let fillLayer = CAShapeLayer()
     private let fillMask = CAShapeLayer()
     private let outlineLayer = CAShapeLayer()
     private let ribbonLayers = (0..<5).map { _ in CAShapeLayer() }
     private let extraLayers = (0..<2).map { _ in CAShapeLayer() }
+    /// Each virion: a layer at its centre holding its ring and its core.
+    private let virionLayers = (0..<Virion.count).map { _ in CALayer() }
+    private let virionRings = (0..<Virion.count).map { _ in CAShapeLayer() }
+    private let virionCores = (0..<Virion.count).map { _ in CAShapeLayer() }
     private var generation = 0
 
     /// Ease in and out, close to the cubic the design mock used.
@@ -58,9 +65,20 @@ final class FocusGlyphView: NSView {
         }
         outlineLayer.lineWidth = 1.5
         extraLayers.forEach { $0.lineWidth = 1.3 }
-        [fillLayer, outlineLayer].forEach(canvas.addSublayer)
-        ribbonLayers.forEach(canvas.addSublayer)
-        extraLayers.forEach(canvas.addSublayer)
+        // The body is the 24-unit square, scaled about its centre.
+        body.bounds = CGRect(x: 0, y: 0, width: FocusGlyph.unit, height: FocusGlyph.unit)
+        body.position = CGPoint(x: FocusGlyph.unit / 2, y: FocusGlyph.unit / 2)
+        canvas.addSublayer(body)
+        [fillLayer, outlineLayer].forEach(body.addSublayer)
+        ribbonLayers.forEach(body.addSublayer)
+        extraLayers.forEach(body.addSublayer)
+        for (holder, (ring, core)) in zip(virionLayers, zip(virionRings, virionCores)) {
+            ring.fillColor = nil
+            ring.lineWidth = Virion.lineWidth
+            holder.addSublayer(ring)
+            holder.addSublayer(core)
+            canvas.addSublayer(holder)
+        }
         for (layer, fold) in zip(extraLayers, FocusGlyph.Geometry.extraFolds) {
             layer.path = Self.path(fold, closed: false)
         }
@@ -90,7 +108,7 @@ final class FocusGlyphView: NSView {
 
     /// Plays states one after another; `then` runs when the last settles,
     /// unless another show or sequence has replaced this one.
-    func play(_ steps: [(GlyphState, CFTimeInterval)], then: (() -> Void)? = nil) {
+    func play(_ steps: [GlyphStep], then: (() -> Void)? = nil) {
         generation += 1
         run(steps[...], generation: generation, then: then)
     }
@@ -104,17 +122,27 @@ final class FocusGlyphView: NSView {
         stage.add(a, forKey: "flinch")
     }
 
-    private func run(_ steps: ArraySlice<(GlyphState, CFTimeInterval)>, generation: Int, then: (() -> Void)?) {
+    private func run(_ steps: ArraySlice<GlyphStep>, generation: Int, then: (() -> Void)?) {
         guard generation == self.generation else { return }
-        guard let (target, duration) = steps.first else { then?(); return }
+        guard let step = steps.first else { then?(); return }
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             MainActor.assumeIsolated {
                 self?.run(steps.dropFirst(), generation: generation, then: then)
             }
         }
-        apply(target, duration: duration, timing: Self.ease)
+        apply(step.state, duration: step.duration, timing: Self.timing(step.timing))
         CATransaction.commit()
+    }
+
+    static let easeOut = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.3, 1)
+
+    private static func timing(_ t: GlyphStep.Timing) -> CAMediaTimingFunction {
+        switch t {
+        case .ease: ease
+        case .easeOut: easeOut
+        case .linear: CAMediaTimingFunction(name: .linear)
+        }
     }
 
     // MARK: Layers
@@ -128,11 +156,24 @@ final class FocusGlyphView: NSView {
         for (i, layer) in ribbonLayers.enumerated() {
             set(layer, "path", Self.path(g.lerp(g.ribbons[i], g.folds[i], s.morph), closed: false), duration, timing)
             set(layer, "lineWidth", 1.5 - 0.2 * s.morph, duration, timing)
+            set(layer, "opacity", s.folds, duration, timing)
         }
         for layer in extraLayers {
+            let wasHidden = layer.strokeEnd <= 0
             set(layer, "strokeEnd", s.detail, duration, timing)
-            // A zero-length stroke still draws its round cap: hide it outright.
-            set(layer, "opacity", s.detail > 0 ? 1 : 0, s.detail > 0 ? 0 : duration, timing)
+            // A zero-length stroke still draws its round cap: hide it
+            // outright, and show it at once as it starts to draw in.
+            set(layer, "opacity", s.detail > 0 ? s.folds : 0, s.detail > 0 && wasHidden ? 0 : duration, timing)
+        }
+        set(body, "opacity", s.bodyAlpha, duration, timing)
+        var bodyTransform = CATransform3DMakeTranslation(s.bodyX, s.bodyY, 0)
+        bodyTransform = CATransform3DScale(bodyTransform, s.bodyScale, s.bodyScale, 1)
+        set(body, "transform", bodyTransform, duration, timing)
+        for (i, virion) in s.virions.enumerated() {
+            set(virionLayers[i], "position", NSValue(point: CGPoint(x: virion.x, y: virion.y)), duration, timing)
+            set(virionLayers[i], "opacity", virion.isShown ? virion.alpha : 0, duration, timing)
+            set(virionRings[i], "path", Self.circle(Virion.radius * virion.scale), duration, timing)
+            set(virionCores[i], "path", Self.circle(Virion.coreRadius * virion.scale), duration, timing)
         }
         // The fill rises from just above the outline's bottom to its top.
         let top = 21.5 - min(1, max(0, s.fill)) * 19.5
@@ -171,8 +212,16 @@ final class FocusGlyphView: NSView {
         CATransaction.setDisableActions(true)
         fillLayer.fillColor = ink
         fillMask.fillColor = CGColor(gray: 0, alpha: 1)
-        for shape in [outlineLayer] + ribbonLayers + extraLayers { shape.strokeColor = ink }
+        for shape in [outlineLayer] + ribbonLayers + extraLayers + virionRings { shape.strokeColor = ink }
+        for core in virionCores { core.fillColor = ink }
         CATransaction.commit()
+    }
+
+    /// A circle about the layer's origin; radius 0 keeps the same elements,
+    /// so it still animates to and from a full circle.
+    private static func circle(_ r: CGFloat) -> CGPath {
+        let r = max(r, 0.0001)
+        return CGPath(ellipseIn: CGRect(x: -r, y: -r, width: 2 * r, height: 2 * r), transform: nil)
     }
 
     private static func path(_ points: [CGPoint], closed: Bool) -> CGPath {

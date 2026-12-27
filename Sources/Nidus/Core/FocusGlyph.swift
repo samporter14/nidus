@@ -7,6 +7,11 @@
 //  brain: the ring becomes the cortex outline, each ribbon bends into a fold,
 //  two more folds draw in, and the brain fills from the bottom as time passes.
 //
+//  Around a session, small virions play three moments (GlyphMoments.swift):
+//  one lands on the brain and slips in at the start, the full brain bursts
+//  into five at the finish, and during a break one dozes, latent, inside a
+//  faint brain until you're back.
+//
 //  Every frame is a pure function of a GlyphState, drawn in a 24-unit square,
 //  so the menu bar item, the spike and the tests all draw the same picture.
 //
@@ -26,9 +31,41 @@ struct GlyphState: Equatable, Sendable {
     var offsetX: Double = 0
     /// Scale about the centre, for the pop.
     var scale: Double = 1
+    /// The particle or brain on its own, apart from any virions: its opacity,
+    /// its scale about the centre, and how far it is moved, in glyph units.
+    var bodyAlpha: Double = 1
+    var bodyScale: Double = 1
+    var bodyX: Double = 0
+    var bodyY: Double = 0
+    /// The ribbons or folds, 1 drawn to 0 gone: the latent brain is an
+    /// outline only.
+    var folds: Double = 1
+    /// The small virions of the moments, always `Virion.count` of them so
+    /// any two states animate one to one. Hidden (alpha 0) at rest.
+    var virions: [Virion] = Array(repeating: Virion(), count: Virion.count)
 
     static let particle = GlyphState()
     static let brain = GlyphState(morph: 1, detail: 1)
+}
+
+/// A small virion: a capsid ring with its genome core, drawn at menu bar
+/// size where a particle's ribbons would not read.
+struct Virion: Equatable, Sendable {
+    static let count = 5
+    /// The ring's radius and line, and the core's radius, at scale 1. The
+    /// line keeps its width at any scale.
+    static let radius: CGFloat = 2.4
+    static let lineWidth: CGFloat = 1.25
+    static let coreRadius: CGFloat = 0.95
+    /// The scale at which the ring is the particle's envelope.
+    static let particleScale = Double(FocusGlyph.Geometry.radius / radius)
+
+    var x: Double = 12
+    var y: Double = 12
+    var scale: Double = 0
+    var alpha: Double = 0
+
+    var isShown: Bool { alpha > 0.001 && scale > 0.001 }
 }
 
 enum FocusGlyph {
@@ -55,6 +92,34 @@ enum FocusGlyph {
         ctx.setStrokeColor(.black)
         ctx.setFillColor(.black)
 
+        if state.bodyAlpha > 0.001, state.bodyScale > 0.001 {
+            ctx.saveGState()
+            ctx.translateBy(x: 12 + state.bodyX, y: 12 + state.bodyY)
+            ctx.scaleBy(x: state.bodyScale, y: state.bodyScale)
+            ctx.translateBy(x: -12, y: -12)
+            ctx.setAlpha(state.bodyAlpha)
+            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+            drawBody(state, in: ctx)
+            ctx.endTransparencyLayer()
+            ctx.restoreGState()
+        }
+
+        for virion in state.virions where virion.isShown {
+            ctx.saveGState()
+            ctx.setAlpha(min(1, virion.alpha))
+            ctx.setLineWidth(Virion.lineWidth)
+            let r = Virion.radius * virion.scale, c = Virion.coreRadius * virion.scale
+            ctx.strokeEllipse(in: CGRect(x: virion.x - r, y: virion.y - r, width: 2 * r, height: 2 * r))
+            ctx.fillEllipse(in: CGRect(x: virion.x - c, y: virion.y - c, width: 2 * c, height: 2 * c))
+            ctx.restoreGState()
+        }
+
+        ctx.endTransparencyLayer()
+        ctx.restoreGState()
+    }
+
+    /// The particle or brain, in its own space.
+    private static func drawBody(_ state: GlyphState, in ctx: CGContext) {
         let t = clamp(state.morph)
         let outline = Geometry.lerp(Geometry.circle, Geometry.brain, t)
 
@@ -73,6 +138,8 @@ enum FocusGlyph {
         ctx.addPath(path(outline, closed: true))
         ctx.strokePath()
 
+        guard state.folds > 0.001 else { return }
+        ctx.setAlpha(clamp(state.folds))
         ctx.setLineWidth(1.5 - 0.2 * t)
         for (ribbon, fold) in zip(Geometry.ribbons, Geometry.folds) {
             ctx.addPath(path(Geometry.lerp(ribbon, fold, t), closed: false))
@@ -87,9 +154,6 @@ enum FocusGlyph {
                 ctx.strokePath()
             }
         }
-
-        ctx.endTransparencyLayer()
-        ctx.restoreGState()
     }
 
     /// A template image for a status item: black on clear, tinted by the

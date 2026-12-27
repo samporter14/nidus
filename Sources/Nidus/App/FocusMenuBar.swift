@@ -2,9 +2,11 @@
 //  FocusMenuBar.swift
 //  Nidus
 //
-//  The menu bar item, Nidus's home: the glyph animates from particle to
-//  brain when a session starts, fills as it runs, and comes back when it
-//  ends. A click opens the popover (set up, start, pause, end); a right-click
+//  The menu bar item, Nidus's home: the resting particle becomes the brain
+//  when a session starts (a virion lands on it and slips in), the brain
+//  fills as it runs and bursts into virions when it finishes. Through a
+//  break a virion dozes in a faint brain and wakes when the break ends
+//  (GlyphMoments.swift). A click opens the popover (set up, start, pause, end); a right-click
 //  or Control-click opens a short menu. Created in activate(host:), removed
 //  in deactivate().
 //
@@ -105,37 +107,40 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
         // takes the brain, so the end of the session plays as it always has.
         if flipFace != nil { return glyph.show(steadyState(), duration: 0) }
         if reducesMotion { return glyph.show(steadyState(), duration: 0.2) }
-        var morphed = GlyphState.brain
-        morphed.detail = 0
-        isTransitioning = true
-        glyph.play([(morphed, 0.85), (steadyState(), 0.35)]) { [weak self] in
-            self?.isTransitioning = false
-            self?.sync()
-        }
+        // Out of a break the virion is already in the brain: it wakes and
+        // slips back in. Otherwise it lands from the particle.
+        play(GlyphMoments.isLatent(glyph.state) ? GlyphMoments.wakeIntoSession : GlyphMoments.start)
     }
 
     func sessionDidEnd(completed: Bool) {
         updateTime()
         guard let glyph else { return }
-        if reducesMotion { return glyph.show(.particle, duration: 0.2) }
-        var steps: [(GlyphState, CFTimeInterval)] = []
+        if flipFace != nil { return glyph.show(steadyState(), duration: 0) }
+        if reducesMotion { return glyph.show(steadyState(), duration: 0.2) }
+        if model?.isOnBreak == true {
+            return play(GlyphMoments.breakBegins(from: glyph.state, completed: completed))
+        }
+        if completed { return play(GlyphMoments.finish(from: glyph.state)) }
+        // Ended early: the brain empties and unfolds back into the particle.
         var s = glyph.state
         s.alpha = 1
         s.offsetX = 0
-        if completed {
-            s.fill = 1
-            steps.append((s, 0.4))
-            var pop = s
-            pop.scale = 1.1
-            steps.append((pop, 0.18))
-            steps.append((s, 0.22))
-        }
         s.detail = 0
         s.fill = 0
-        steps.append((s, 0.3))
-        steps.append((.particle, 0.8))
+        play([GlyphStep(s, 0.3), GlyphStep(.particle, 0.8)])
+    }
+
+    /// The break is over and no session follows: the dozing virion wakes.
+    func breakDidEnd() {
+        updateTime()
+        guard let glyph, flipFace == nil, !reducesMotion, GlyphMoments.isLatent(glyph.state) else { return sync() }
+        play(GlyphMoments.wake)
+    }
+
+    private func play(_ moment: [GlyphStep]) {
+        guard let glyph else { return }
         isTransitioning = true
-        glyph.play(steps) { [weak self] in
+        glyph.play(moment) { [weak self] in
             self?.isTransitioning = false
             self?.sync()
         }
@@ -153,7 +158,11 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
         let target = steadyState()
         guard target != glyph.state else { return }
         if reducesMotion { return glyph.show(target, duration: 0) }
-        if target.alpha != glyph.state.alpha || target.morph != glyph.state.morph {
+        // Only the fill moving: glide over the second. Anything else (a
+        // pause, a resume, the brain or virion changing) eases quickly.
+        var fillOnly = target
+        fillOnly.fill = glyph.state.fill
+        if fillOnly != glyph.state {
             glyph.show(target, duration: 0.3)
         } else {
             glyph.show(target, duration: 1, timing: CAMediaTimingFunction(name: .linear))
@@ -162,7 +171,8 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
 
     /// Something was just blocked: the brain flinches once.
     func flinch() {
-        guard let glyph, !isTransitioning, flipFace == nil, glyph.state.morph >= 1, !reducesMotion else { return }
+        guard let glyph, !isTransitioning, flipFace == nil, glyph.state.morph >= 1, !reducesMotion,
+              !GlyphMoments.isLatent(glyph.state) else { return }
         glyph.flinch()
     }
 
@@ -289,7 +299,8 @@ final class FocusMenuBar: NSObject, NSMenuDelegate {
 
     /// What the glyph shows when nothing is animating.
     private func steadyState() -> GlyphState {
-        guard let model, model.isActive else { return .particle }
+        guard let model else { return .particle }
+        if !model.isActive { return model.isOnBreak ? GlyphMoments.latent : .particle }
         var s = GlyphState.brain
         s.fill = model.isOpenEnded ? 0 : model.progress
         s.alpha = model.isPaused ? 0.4 : 1
