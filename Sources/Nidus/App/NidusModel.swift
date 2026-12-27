@@ -488,7 +488,7 @@ final class NidusModel: NSObject, ObservableObject {
             .store(in: &subscriptions)
     }
 
-    /// Nothing in Settings moves by the second, and redrawing an open page
+    /// Neither Settings nor Activity moves by the second. Redrawing an open page
     /// costs memory until its window closes: SwiftUI keeps an observation
     /// for the page's menus from every pass. So a plain second is passed on
     /// only when something else is up to show it. The status item's own

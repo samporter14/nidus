@@ -132,7 +132,7 @@ extension NidusModel {
         if let sessionID {
             host?.workspace.openSettingsPage("activity:" + sessionID.uuidString, title: "Session activity")
         } else {
-            openSettings(.activity)
+            host?.workspace.openSettingsPage(ActivityDestination.overviewID, title: "Activity")
         }
     }
     func exportActivity() {
@@ -173,6 +173,34 @@ extension NidusModel {
         if let window = host?.workspace.settings.window, window.isVisible {
             panel.beginSheetModal(for: window, completionHandler: write)
         } else { write(panel.runModal()) }
+    }
+}
+
+/// Recording, privacy, and reminders stay in Settings, with their existing Jump targets.
+struct ActivityPreferencesPage: View {
+    @ObservedObject var model: NidusModel
+    @Environment(SettingsJump.self) private var settingsJump: SettingsJump?
+
+    private func jumpRequest(_ anchor: String) -> UUID? {
+        guard let destination = settingsJump?.destination, destination.page == SettingsTab.activity.pageID,
+              destination.anchor == anchor else { return nil }
+        return destination.request
+    }
+
+    var body: some View {
+        NidusSettingsPage(jumpPage: SettingsTab.activity.pageID) {
+            NidusSettingsCard {
+                NidusControlRow(title: "Activity window", infoTip: "Explore your timeline, search past days and review what counted as work.") {
+                    Button("Open Activity") { model.openActivity() }
+                }
+            }
+            NidusSettingsCard { ActivityTrackingControls(model: model, openRequest: jumpRequest(ActivitySettingsAnchor.tracking)) }
+                .id(ActivitySettingsAnchor.tracking)
+            NidusSettingsCard { AwaySettingsSection(model: model, openRequest: jumpRequest(ActivitySettingsAnchor.timeAway)) }
+                .id(ActivitySettingsAnchor.timeAway)
+            EndOfDaySettingsSection(model: model)
+                .id(ActivitySettingsAnchor.endOfDay)
+        }
     }
 }
 

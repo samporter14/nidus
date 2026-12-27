@@ -24,6 +24,11 @@ struct ActivityDayRibbon: View {
     /// only while an event is hovered.
     var stretches: [FocusActivitySegment] = []
     var now: Date = Date()
+    var colorByCategory: Binding<Bool>? = nil
+
+    /// nil fits the whole day, including activity that comes in later.
+    @State var zoom: DateInterval? = nil
+    @GestureState private var preview: DateInterval?
 
     @State private var hovered: ActivityRibbon.Block?
     @State private var hoveredFocus: ActivityRibbon.Focus?
@@ -53,17 +58,17 @@ struct ActivityDayRibbon: View {
     /// One row of 12pt under the track: where the day starts and "now".
     private var compactBody: some View {
         VStack(alignment: .leading, spacing: 4) {
-            focusBars
+            focusBars(ribbon)
             if ribbon.trackIsEmpty {
                 // Too small for a line over the track: the faint track, then
                 // the line under it, in the axis's place.
-                track.opacity(0.35).accessibilityHidden(true)
+                track(ribbon).opacity(0.35).accessibilityHidden(true)
                 Text(Self.emptyMessage)
                     .font(.solanum(.caption))
                     .foregroundStyle(Solanum.inkMuted)
             } else {
             VStack(alignment: .leading, spacing: 4) {
-                track
+                track(ribbon)
                 HStack {
                     Text(verbatim: ribbon.span.start.formatted(date: .omitted, time: .shortened))
                     Spacer(minLength: 0)
@@ -85,16 +90,76 @@ struct ActivityDayRibbon: View {
 
     static let emptyMessage = "The timeline appears once something is counted"
 
+    private var viewport: ActivityRibbonViewport {
+        let events: [CalendarBandItem]
+        if case .events(let items) = calendarBand { events = items } else { events = [] }
+        return ActivityRibbonViewport(span: ribbon.span, events: events, zoom: zoom)
+    }
+
+    private func show(_ range: DateInterval) {
+        zoom = range == viewport.bounds ? nil : range
+    }
+
     private var fullBody: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            calendarStrip
-            focusBars
+        let base = viewport
+        let view = ActivityRibbonViewport(span: base.bounds, zoom: preview ?? zoom)
+        let shown = ribbon.showing(view)
+        return VStack(alignment: .leading, spacing: 7) {
+            ActivityRibbonZoomControls(viewport: view, calendar: calendar, colorByCategory: colorByCategory, change: show)
             VStack(alignment: .leading, spacing: 5) {
-                track
-                axis
+                calendarStrip(shown, view)
+                focusBars(shown, detailed: view.isZoomed)
+                VStack(alignment: .leading, spacing: 5) {
+                    track(shown, detailed: view.showsPages)
+                        .focusable()
+                        // A click focuses it for the keys; only keyboard navigation needs the ring.
+                        .focusEffectDisabled(!NSApplication.shared.isFullKeyboardAccessEnabled)
+                        .accessibilityValue(ActivityCallout.timeRange(shown.span.start, shown.span.end, calendar: calendar))
+                        .accessibilityHint("Plus and minus zoom, left and right move through the day, zero fits the whole day")
+                        .accessibilityAction(named: "Zoom in") { show(base.scaled(by: 2)) }
+                        .accessibilityAction(named: "Zoom out") { show(base.scaled(by: 0.5)) }
+                        .accessibilityAction(named: "Fit whole day") { show(base.bounds) }
+                    axis(shown, view)
+                }
+                .chartEmptyState(ribbon.trackIsEmpty, Self.emptyMessage)
             }
-            .chartEmptyState(ribbon.trackIsEmpty, Self.emptyMessage)
-            legend
+            .contentShape(Rectangle())
+            .background(ActivityRibbonScroll(scroll: scroll))
+            .simultaneousGesture(MagnifyGesture()
+                .updating($preview) { value, state, _ in
+                    state = base.scaled(by: value.magnification, at: value.startAnchor.x)
+                }
+                .onEnded { show(base.scaled(by: $0.magnification, at: $0.startAnchor.x)) })
+            .simultaneousGesture(DragGesture(minimumDistance: 5)
+                .updating($preview) { value, state, _ in
+                    state = base.panned(by: -value.translation.width / max(1, width))
+                }
+                .onEnded { show(base.panned(by: -$0.translation.width / max(1, width))) })
+            if view.isZoomed {
+                ActivityRibbonScrubber(viewport: view, ribbon: ribbon, calendar: calendar, change: show)
+            }
+            legend(zoomed: view.isZoomed)
+        }
+        .onKeyPress(keys: ["+", "=", "-", "0", .leftArrow, .rightArrow]) { press in
+            guard press.modifiers.intersection([.command, .option, .control]).isEmpty else { return .ignored }
+            switch press.key {
+            case "+", "=": show(base.scaled(by: 2))
+            case "-": show(base.scaled(by: 0.5))
+            case "0": show(base.bounds)
+            case .leftArrow: show(base.panned(by: -0.5))
+            case .rightArrow: show(base.panned(by: 0.5))
+            default: return .ignored
+            }
+            return .handled
+        }
+        .onChange(of: view.visible) {
+            pointer = nil
+            hovered = nil
+            hoveredFocus = nil
+            hoveredEvent = nil
+            hoveredAway = nil
+            hoveredGap = nil
+            labelling = nil
         }
         .coordinateSpace(name: Self.space)
         .activityHoverCallout(callout, at: pointer)
@@ -102,15 +167,28 @@ struct ActivityDayRibbon: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    private func barWidth(_ bar: ActivityRibbon.Focus, in total: CGFloat) -> CGFloat {
+    private func scroll(_ event: NSEvent, at fraction: Double) -> Bool {
+        let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+        let scale = event.hasPreciseScrollingDeltas ? 1.0 : 16.0
+        if event.modifierFlags.contains(.option), dy != 0 {
+            show(viewport.scaled(by: exp(dy * scale / 160), at: fraction))
+        } else if abs(dx) > abs(dy), viewport.isZoomed {
+            show(viewport.panned(by: -dx * scale / max(1, width)))
+        } else {
+            return false
+        }
+        return true
+    }
+
+    private func barWidth(_ bar: ActivityRibbon.Focus, on ribbon: ActivityRibbon, in total: CGFloat) -> CGFloat {
         max(6, total * (ribbon.position(of: bar.end) - ribbon.position(of: bar.start)))
     }
 
     /// Room for names only when one of them fits.
-    private var focusHeight: CGFloat {
+    private func focusHeight(_ ribbon: ActivityRibbon) -> CGFloat {
         if ribbon.focus.isEmpty { return 0 }
         if compact { return barHeight }
-        return ribbon.focus.contains { barWidth($0, in: width) >= nameWidth } ? 22 : barHeight
+        return ribbon.focus.contains { barWidth($0, on: ribbon, in: width) >= nameWidth } ? 22 : barHeight
     }
 
     /// What the pointer is over, for the shared hover callout.
@@ -159,14 +237,15 @@ struct ActivityDayRibbon: View {
 
     /// The calendar band, or its one button before access was asked for.
     @ViewBuilder
-    private var calendarStrip: some View {
+    private func calendarStrip(_ ribbon: ActivityRibbon, _ viewport: ActivityRibbonViewport) -> some View {
         switch calendarBand {
         case .hidden:
             EmptyView()
         case .allow(let allow):
             ActivityCalendarAllowButton(action: allow)
         case .events(let items):
-            ActivityCalendarBandStrip(ribbon: ribbon, items: items, hover: { item, point in
+            let visible = items.filter { viewport.containsTime(from: $0.start, to: $0.end) }
+            ActivityCalendarBandStrip(ribbon: ribbon, items: visible, hover: { item, point in
                 hoveredEvent = item
                 if item != nil {
                     hovered = nil
@@ -178,14 +257,17 @@ struct ActivityDayRibbon: View {
                     pointer = nil
                 }
             }, space: Self.space)
+            .frame(height: ActivityCalendarBandStrip.height(of: items), alignment: .top)
         }
     }
 
-    private var focusBars: some View {
-        GeometryReader { proxy in
+    private func focusBars(_ ribbon: ActivityRibbon, detailed: Bool = false) -> some View {
+        // Keep the track under the pointer as a session enters or leaves the view.
+        let focusHeight = detailed && !self.ribbon.focus.isEmpty ? 22 : focusHeight(ribbon)
+        return GeometryReader { proxy in
             ForEach(ribbon.focus) { bar in
                 let x = proxy.size.width * ribbon.position(of: bar.start)
-                let width = barWidth(bar, in: proxy.size.width)
+                let width = barWidth(bar, on: ribbon, in: proxy.size.width)
                 Button {
                     if let id = bar.sessionID { openSession(id) }
                 } label: {
@@ -226,7 +308,7 @@ struct ActivityDayRibbon: View {
         .frame(height: focusHeight)
     }
 
-    private var track: some View {
+    private func track(_ ribbon: ActivityRibbon, detailed: Bool = false) -> some View {
         GeometryReader { proxy in
             Canvas { context, size in
                 let shape = Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Solanum.frameRadius, style: .continuous)
@@ -242,27 +324,36 @@ struct ActivityDayRibbon: View {
                     context.fill(Path(rect), with: .color(ActivityInk.series(ribbon.tint(ofSeries: run.series))))
                 }
                 for block in ribbon.blocks {
-                    for strip in block.absorbed {
-                        let rect = frame(of: strip, in: size)
+                    if detailed, block.start > ribbon.span.start {
+                        let frame = ribbon.frame(of: block, in: size)
+                        if frame.width >= 4 {
+                            context.fill(Path(CGRect(x: frame.minX, y: 0, width: 1, height: size.height)), with: .color(Solanum.raised))
+                        }
+                    }
+                    for strip in block.absorbed where strip.end > ribbon.span.start && strip.start < ribbon.span.end {
+                        let rect = ribbon.frame(of: strip, in: size, stripHeight: stripHeight)
                         // A hairline over it, so a color shared with the block still shows.
                         context.fill(Path(rect.insetBy(dx: 0, dy: -0.5).offsetBy(dx: 0, dy: -0.5)), with: .color(Solanum.raised))
                         context.fill(Path(rect), with: .color(ActivityInk.series(ribbon.tint(ofSeries: strip.series))))
                     }
                 }
                 for item in ribbon.away {
-                    let rect = frame(from: item.start, to: item.end, in: size)
+                    let rect = ribbon.frame(from: item.start, to: item.end, in: size)
                     ActivityAwayHatch.draw(context, in: rect, color: ActivityInk.series(item.tint ?? ActivityTint.quiet))
                 }
                 if let hovered {
-                    let rect = frame(of: hovered, in: size)
+                    let rect = ribbon.frame(of: hovered, in: size)
                     context.fill(Path(rect), with: .color(Solanum.ink.opacity(0.18)))
                 }
                 if let hoveredAway {
-                    context.fill(Path(frame(from: hoveredAway.start, to: hoveredAway.end, in: size)), with: .color(Solanum.ink.opacity(0.14)))
+                    context.fill(Path(ribbon.frame(from: hoveredAway.start, to: hoveredAway.end, in: size)), with: .color(Solanum.ink.opacity(0.14)))
                 }
                 if contrast == .increased {
                     context.stroke(shape, with: .color(Solanum.edge(contrast)), lineWidth: 1)
                 }
+            }
+            .overlay(alignment: .leading) {
+                if detailed { pageNames(ribbon, in: proxy.size) }
             }
             .contentShape(Rectangle())
             .onContinuousHover(coordinateSpace: .named(Self.space)) { phase in
@@ -272,8 +363,10 @@ struct ActivityDayRibbon: View {
                     let fraction = Double(point.x / width)
                     hoveredFocus = nil
                     hoveredEvent = nil
-                    hovered = ribbon.block(at: fraction, reach: Double(hoverReach / width))
-                    hoveredAway = hovered == nil ? ribbon.away(at: fraction, reach: Double(hoverReach / width)) : nil
+                    let reach = Double(hoverReach / width)
+                    let away = compact ? nil : ribbon.away(at: fraction, reach: 0)
+                    hovered = away == nil ? ribbon.block(at: fraction, reach: reach) : nil
+                    hoveredAway = hovered == nil ? (away ?? ribbon.away(at: fraction, reach: reach)) : nil
                     hoveredGap = hovered == nil && hoveredAway == nil ? awayActions?.gapAt(ribbon.date(at: fraction)) : nil
                     pointer = hovered == nil && hoveredAway == nil && hoveredGap == nil ? nil : point
                 case .ended:
@@ -324,31 +417,46 @@ struct ActivityDayRibbon: View {
         }
     }
 
-    private func frame(of block: ActivityRibbon.Block, in size: CGSize) -> CGRect {
-        frame(from: block.start, to: block.end, in: size)
+    /// Show titles only when there's room. The full title and duration
+    /// remain available through the callout and VoiceOver at any width.
+    private func pageNames(_ ribbon: ActivityRibbon, in size: CGSize) -> some View {
+        ZStack(alignment: .leading) {
+            ForEach(ribbon.labelledBlocks(in: size, minimumWidth: nameWidth)) { block in
+                let rect = ribbon.frame(of: block, in: size)
+                Text(verbatim: block.pageTitle ?? block.name)
+                    .font(.solanum(.caption, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(Solanum.ink)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(Solanum.raised.opacity(0.9), in: .rect(cornerRadius: 3))
+                    .frame(width: rect.width - 10, alignment: .leading)
+                    .offset(x: rect.minX + 5)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
-    private func frame(from start: Date, to end: Date, in size: CGSize) -> CGRect {
-        let x = size.width * ribbon.position(of: start)
-        let right = size.width * ribbon.position(of: end)
-        return CGRect(x: x, y: 0, width: max(1, right - x), height: size.height)
-    }
-
-    private func frame(of strip: ActivityRibbon.Absorbed, in size: CGSize) -> CGRect {
-        let x = size.width * ribbon.position(of: strip.start)
-        let end = size.width * ribbon.position(of: strip.end)
-        return CGRect(x: x, y: size.height - stripHeight, width: max(1, end - x), height: stripHeight)
-    }
-
-    private var axis: some View {
+    private func axis(_ ribbon: ActivityRibbon, _ viewport: ActivityRibbonViewport) -> some View {
         GeometryReader { proxy in
-            ForEach(ribbon.ticks(calendar: calendar), id: \.self) { tick in
-                let x = proxy.size.width * ribbon.position(of: tick)
-                Text(tick.formatted(.dateTime.hour()))
+            let ticks = viewport.ticks(width: proxy.size.width, calendar: calendar)
+            let xs: [CGFloat] = ticks.map { proxy.size.width * CGFloat(ribbon.position(of: $0)) }
+            let places = ActivityRibbonViewport.labelPlacements(xs, width: proxy.size.width, halfLabel: viewport.isZoomed ? 26 : 20)
+            let hour = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).hour()
+            ForEach(Array(ticks.enumerated()), id: \.element) { index, tick in
+                let wholeHour = calendar.component(.minute, from: tick) == 0 && !viewport.isZoomed
+                let label = Text(tick.formatted(wholeHour ? hour : hour.minute()))
                     .font(.solanum(.caption, weight: .medium))
                     .foregroundStyle(Solanum.inkFaint)
                     .fixedSize()
-                    .position(x: min(max(x, 16), proxy.size.width - 16), y: 6)
+                switch places[index] {
+                case .leading: label.frame(width: proxy.size.width, height: 12, alignment: .leading)
+                case .trailing: label.frame(width: proxy.size.width, height: 12, alignment: .trailing)
+                case .center: label.position(x: xs[index], y: 6)
+                case .hidden: EmptyView()
+                }
             }
         }
         .frame(height: 14)
@@ -356,8 +464,11 @@ struct ActivityDayRibbon: View {
     }
 
     /// Every entry at full size; what doesn't fit goes to a second line.
-    private var legend: some View {
+    private func legend(zoomed: Bool) -> some View {
         FlowLayout(spacing: 13, lineSpacing: 4) {
+            if zoomed, !ribbon.series.isEmpty {
+                Text("Day totals").foregroundStyle(Solanum.inkMuted)
+            }
             ForEach(Array(ribbon.series.enumerated()), id: \.element.id) { index, item in
                 ActivityLegend(color: ActivityInk.series(ribbon.tint(ofSeries: index)), title: "\(item.name)  \(ActivityDuration.string(item.seconds))")
                     .lineLimit(1)
@@ -378,4 +489,36 @@ struct ActivityDayRibbon: View {
 
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+extension ActivityRibbon {
+    /// Day and session records can overlap. Match the first-hit rule used for
+    /// hovering and reserve space for one name at a time, without hiding data.
+    func labelledBlocks(in size: CGSize, minimumWidth: CGFloat) -> [Block] {
+        var right: CGFloat = 0
+        return blocks.filter { block in
+            let rect = frame(of: block, in: size)
+            guard rect.width >= minimumWidth, rect.minX >= right else { return false }
+            right = rect.maxX
+            return true
+        }
+    }
+}
+
+private extension ActivityRibbon {
+    func frame(of block: ActivityRibbon.Block, in size: CGSize) -> CGRect {
+        frame(from: block.start, to: block.end, in: size)
+    }
+
+    func frame(from start: Date, to end: Date, in size: CGSize) -> CGRect {
+        let x = size.width * position(of: start)
+        let right = size.width * position(of: end)
+        return CGRect(x: x, y: 0, width: max(1, right - x), height: size.height)
+    }
+
+    func frame(of strip: ActivityRibbon.Absorbed, in size: CGSize, stripHeight: CGFloat) -> CGRect {
+        let x = size.width * position(of: strip.start)
+        let end = size.width * position(of: strip.end)
+        return CGRect(x: x, y: size.height - stripHeight, width: max(1, end - x), height: stripHeight)
+    }
 }

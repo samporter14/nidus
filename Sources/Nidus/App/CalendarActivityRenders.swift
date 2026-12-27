@@ -77,10 +77,12 @@ extension RenderSurfaces {
         let labels = AwayLabel.defaults
         let categorizer = ActivityCategorizer(categories: model.categories, work: model.workGroup, awayLabels: labels)
         let actions = ActivityAwayActions(labels: labels, gapAt: { _ in nil }, label: { _, _ in }, remove: { _ in })
-        func card(_ ribbon: ActivityRibbon, band: CalendarBandState) -> some View {
+        func card(_ ribbon: ActivityRibbon, band: CalendarBandState, zoom: DateInterval? = nil) -> some View {
             NidusSettingsPage {
                 NidusSettingsCard {
-                    ActivityDayRibbon(ribbon: ribbon, openSession: { _ in }, calendarBand: band, awayActions: actions)
+                    ActivityDayRibbon(ribbon: ribbon, openSession: { _ in }, calendarBand: band, awayActions: actions,
+                                      stretches: sample.stretches, now: sample.at(19),
+                                      colorByCategory: zoom == nil ? nil : .constant(false), zoom: zoom)
                         .padding(.vertical, 8)
                 }
             }
@@ -93,6 +95,14 @@ extension RenderSurfaces {
         // Colored by app: away is neutral and hatched.
         await shoot(card(sample.ribbon(by: .app, labels: labels), band: .events(items)),
                     width: 640, height: 220, name: "calendar-band-app", in: directory)
+        // The zoomed track keeps the event, focus bar, document and away labels aligned.
+        let midday = DateInterval(start: sample.at(11.5), end: sample.at(14.5))
+        await shoot(card(sample.ribbon(by: .app, labels: labels), band: .events(items), zoom: midday),
+                    width: 600, height: 280, name: "activity-zoomed", in: directory)
+        // A light zoom keeps the day's app blocks, and leaves out a label that would spill past an end.
+        let light = DateInterval(start: sample.at(9.1), end: sample.at(14.6))
+        await shoot(card(sample.ribbon(by: .app, labels: labels), band: .events(items), zoom: light),
+                    width: 600, height: 280, name: "activity-zoomed-halfday", in: directory)
         // Titles off: the events are bars with no names behind them.
         let untitled = CalendarBand.items(sample.events.map { var event = $0; event.title = ""; event.calendarName = ""; return event },
                                           in: sample.interval)

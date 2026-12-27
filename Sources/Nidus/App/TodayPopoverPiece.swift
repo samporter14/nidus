@@ -94,7 +94,7 @@ struct TodayPopoverPiece: View {
                 .buttonStyle(.plain)
                 .font(.solanum(.label))
                 .foregroundStyle(Solanum.clayText)
-                .help("Open Activity in Settings")
+                .help("Open Activity")
             }
             if let overview, overview.state == .data {
                 Text(verbatim: Self.totals(overview))

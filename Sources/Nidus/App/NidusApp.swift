@@ -230,7 +230,7 @@ enum LoginItem {
 
 // MARK: - Demo
 
-/// `Nidus --demo <scenario> [--open popover|settings|stats]`: opens in a
+/// `Nidus --demo <scenario> [--open popover|settings|stats|activity]`: opens in a
 /// state for screenshots, with a sample session that blocks nothing, its own
 /// settings and a throwaway folder. Launch it with `open -n` beside a real
 /// copy. Scenarios are NidusModel.harnessScenario's.
@@ -258,6 +258,7 @@ enum Demo {
             switch what {
             case "popover": model.showPopover()
             case "settings": settings.show()
+            case "activity": model.openActivity()
             case "stats": settings.show(page: "stats", title: "Stats")
             default: settings.show(page: what, title: what)
             }

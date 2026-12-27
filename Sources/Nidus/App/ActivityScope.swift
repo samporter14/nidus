@@ -219,6 +219,8 @@ struct ActivityRibbon {
         let name: String
         /// The app behind a site, or the document name.
         let detail: String?
+        /// A page title to show on the zoomed track instead of the host.
+        var pageTitle: String? = nil
         /// Time counted inside a block merged from several; it can be less
         /// than its span, which runs across small gaps.
         var counted: TimeInterval? = nil
@@ -270,6 +272,9 @@ struct ActivityRibbon {
 
     var span: DateInterval
     var blocks: [Block]
+    /// Keep each page or document before folding it into its app or category.
+    /// These share the day's series and tints, even for a five-minute view.
+    private var pages: [Block] = []
     var focus: [Focus]
     /// Labelled time away, in time order.
     private(set) var away: [Away] = []
@@ -339,8 +344,10 @@ struct ActivityRibbon {
             let detail = [stretch.site == nil ? nil : stretch.appName, stretch.site == nil ? nil : stretch.title]
                 .compactMap { $0 }.joined(separator: " · ")
             return Block(id: stretch.id, start: stretch.start, end: stretch.end, series: lookup[seriesKey(of: stretch)] ?? Self.namedSeries,
-                         name: name, detail: detail.isEmpty ? (stretch.title == nil ? nil : stretch.appName) : detail)
+                         name: name, detail: detail.isEmpty ? (stretch.title == nil ? nil : stretch.appName) : detail,
+                         pageTitle: stretch.site == nil ? nil : stretch.title)
         }
+        pages = blocks
         switch colorBy {
         case .app:
             tints = series.map { $0.id == Self.otherID ? ActivityTint.quiet : ActivityTint.app($0.id) }
@@ -377,6 +384,18 @@ struct ActivityRibbon {
         first = calendar.dateInterval(of: .hour, for: first)?.start ?? first
         last = calendar.dateInterval(of: .hour, for: last.addingTimeInterval(-1))?.end ?? last
         span = DateInterval(start: max(first, day.start), end: max(min(last, day.end), max(first, day.start).addingTimeInterval(3600)))
+    }
+
+    /// Only the drawing coordinates change. Keep whole intervals for hit
+    /// testing, away edits and session recaps. Filter before clamping positions,
+    /// or an offscreen block will still paint a column at the edge.
+    func showing(_ viewport: ActivityRibbonViewport) -> ActivityRibbon {
+        var result = self
+        result.span = viewport.visible
+        result.blocks = (viewport.showsPages ? pages : blocks).filter { viewport.containsTime(from: $0.start, to: $0.end) }
+        result.away = away.filter { viewport.containsTime(from: $0.start, to: $0.end) }
+        result.focus = focus.filter { viewport.containsTime(from: $0.start, to: $0.end) }
+        return result
     }
 
     /// Pieces of one app this close together are one block when colored by app.

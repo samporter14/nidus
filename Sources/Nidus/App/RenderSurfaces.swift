@@ -335,7 +335,7 @@ enum RenderSurfaces {
         router.reset()
     }
 
-    /// The Settings window as the app builds it, toolbar and title included,
+    /// Settings or Activity as the app builds it, toolbar and title included,
     /// ordered in where no screen is and drawn from its frame. Materials and
     /// Liquid Glass don't draw off-screen, so the toolbar is flatter than on
     /// a Mac. Prints the title the window ends up with, which a picture of
@@ -353,7 +353,8 @@ enum RenderSurfaces {
             try? rep.representation(using: .png, properties: [:])?
                 .write(to: directory.appendingPathComponent("\(name)-\(theme).png"))
         }
-        settings.window?.orderOut(nil)
+        if ActivityDestination(page: page) != nil { settings.activity.window?.close() }
+        else { settings.window?.orderOut(nil) }
     }
 
     static func shoot<V: View>(_ view: V, width: CGFloat, height: CGFloat? = nil, name: String,

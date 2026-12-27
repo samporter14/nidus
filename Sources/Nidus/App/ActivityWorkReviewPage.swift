@@ -2,7 +2,7 @@
 //  ActivityWorkReviewPage.swift
 //  Nidus
 //
-//  Review Work: a page inside the Activity tab that lists what counted as
+//  Review Work: a page inside the Activity window that lists what counted as
 //  Work over a range of days, each with its minutes and the rule that put it
 //  there (your choice, an apps list, a website rule, a Work category, a label
 //  for time away), and every saved Count as choice across all dates, whether
@@ -32,7 +32,7 @@ struct CountAsUndo: Equatable {
 }
 
 extension NidusModel {
-    /// Pushed inside the Activity tab (its "activity:" prefix).
+    /// Opens in the Activity window.
     nonisolated static let workReviewPageID = "activity:work-review"
 
     var workReviewTitle: String { "Review \(workGroup.name)" }
@@ -238,10 +238,9 @@ struct ActivityWorkReviewPage: View {
             }
             savedChoices
             NidusSettingsCard {
-                NidusSettingsPageLink("\(model.workGroup.name) apps and websites",
-                                      subtitle: "The lists that count automatically. They also set what a Work session allows.",
-                                      page: NidusModel.workPageID) {
-                    SettingsTile(symbol: model.workGroup.symbol)
+                NidusControlRow(title: "\(model.workGroup.name) apps and websites",
+                                infoTip: "The lists that count automatically. They also set what a Work session allows.") {
+                    Button("Open settings") { model.openActivityGroupPage(ActivityCategorizer.workID) }
                 }
             }
         }
@@ -306,10 +305,10 @@ struct ActivityWorkReviewPage: View {
             if let subject = row.subject {
                 moveMenu(subject, name: row.name, current: row.group, isChoice: row.source == .choice)
             } else {
-                Text("Time away settings")
+                Button("Time away settings") { model.openSettings(.activity) }
                     .font(.solanum(.caption))
-                    .foregroundStyle(Solanum.inkFaint)
-                    .help("A label's Count as is set under Time away, at the bottom of Activity.")
+                    .buttonStyle(.link)
+                    .help("Change how a label counts under Time away in Activity settings.")
             }
         }
         .padding(.vertical, 3)

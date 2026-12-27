@@ -139,8 +139,9 @@ enum SettingsJumpIndex {
 
             // Activity
             .init("activity", "Activity", page: SettingsTab.activity.pageID,
-                  ["tracking", "record activity", "apps used", "time per app", "timeline", "websites",
-                   "document names", "titles", "excluded apps", "recaps", "daily pattern"]),
+                  ["tracking", "record activity", "websites", "document names", "titles", "excluded apps"]),
+            .init("activity-overview", "Open Activity", page: ActivityDestination.overviewID,
+                  pageTitle: "Activity", ["apps used", "time per app", "timeline", "zoom", "recaps", "daily pattern"]),
             // After the tab, so "activity" opens the tab first.
             .init("activity-categories", "Activity categories", page: NidusModel.activityOverridesPageID,
                   section: "Categories", pageTitle: "Activity categories",

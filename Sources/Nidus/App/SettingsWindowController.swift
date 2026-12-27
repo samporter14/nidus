@@ -15,6 +15,7 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     weak var model: NidusModel?
+    let activity = ActivityWindowController()
     private(set) var window: SettingsWindow?
     /// The tab showing, or the one to show when the window is next made.
     private(set) var selectedTab: SettingsTab = .general
@@ -53,6 +54,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// no page, on the tab it was last left on.
     func show(page: String? = nil, title: String = "") {
         guard let model else { return }
+        if let page, let destination = ActivityDestination(page: page) {
+            activity.show(destination, model: model)
+            return
+        }
+        if page != nil { model.settingsJump.clear() }
         let window = window ?? makeWindow(model: model)
         self.window = window
         if let page { open(page, title: title) }
@@ -129,6 +135,9 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// and saves no frame.
     func showOffscreen(page: String, title: String = "") -> SettingsWindow? {
         guard let model else { return nil }
+        if let destination = ActivityDestination(page: page) {
+            return activity.show(destination, model: model, offscreen: true)
+        }
         let window = window ?? makeWindow(model: model, remembersFrame: false)
         self.window = window
         window.placesAnywhere = true
@@ -139,16 +148,20 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
-/// Settings' window. A render can place it where no screen is; the system
+/// Shared by Settings and Activity. A render can place it where no screen is; the system
 /// otherwise pulls a titled window back onto one.
 final class SettingsWindow: NSWindow {
     var placesAnywhere = false
-    /// ⌘F: focus Jump to.
+    /// ⌘F focuses the front window's search.
     var onFind: (() -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "f", let onFind {
+        if flags == .command, attachedSheet == nil, event.charactersIgnoringModifiers?.lowercased() == "w" {
+            performClose(nil)
+            return true
+        }
+        if flags == .command, attachedSheet == nil, event.charactersIgnoringModifiers?.lowercased() == "f", let onFind {
             onFind()
             return true
         }

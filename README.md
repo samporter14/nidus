@@ -149,9 +149,11 @@ and the categories to block, and press Start. Until the session ends:
   as its goal, and opens its link, on that click and no other; Dismiss puts it
   away. Resume never replaces a session or break that is on, and says why it
   can't.
-- **Activity.** A record of your whole day: which apps, websites and
-  documents were in front and when, drawn to clock scale with your focus
-  sessions above it, ranked by day, week or month. Time stops when you step
+- **Activity.** Open the Activity window from the menu bar to see which
+  apps, websites and documents were in front, ranked by day, week or month.
+  Pinch the daily timeline or use the zoom buttons to inspect as little as
+  five minutes. **Fit** returns to the whole day. Use **Review Work** to
+  check why something counted and correct the rule. Time stops when you step
   away. It keeps page titles, document names and page addresses (without
   query strings or fragments), in one file a day on your Mac for 90 days. You
   can keep websites as domains only, turn it off, exclude apps, pause it for
