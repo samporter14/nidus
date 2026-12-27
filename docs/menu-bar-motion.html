@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Nidus · Menu bar motion</title>
+<style>
+/* From SolanumTokens.swift */
+:root {
+  color-scheme: light;
+  --paper: #faf9f5; --surface: #fff; --ink: #141413; --muted: #5e5d59;
+  --line: rgba(31,30,29,.15); --well: rgba(31,30,29,.06); --on: #fff;
+  --accent: #d97757; --accent-text: #9c4221; --bar: #f2f2f2; --bar-ink: #242424;
+  --serif: ui-serif, "New York", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #141413; --surface: #262625; --ink: #faf9f5; --muted: #b0aea5;
+  --line: rgba(250,249,245,.18); --well: rgba(250,249,245,.08); --on: #3a3935;
+  --accent-text: #e4927a; --bar: #242424; --bar-ink: #f3f3f3;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif }
+main { width: min(1120px, 92%); margin: 0 auto; padding: clamp(18px, 3vw, 40px) 0 }
+svg { display: block; flex: none }
+button, input { cursor: pointer; color: inherit; font: inherit; margin: 0 }
+button { border: 0; background: none; padding: 0; border-radius: 7px }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--accent-text); outline-offset: 3px }
+[hidden] { display: none !important }
+p, h1, h2 { margin: 0 }
+header, .brand, .segments, .controls, .row, .bar, label, .options, .title, #play { display: flex; align-items: center }
+header, .controls, .title, .options { justify-content: space-between }
+header { border-bottom: 1px solid var(--line); padding-bottom: 15px }
+.brand { font-size: 16px; font-weight: 600; gap: 8px }
+.brand svg { color: var(--accent-text) }
+.meta { font: 500 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 1px; color: var(--muted) }
+.brand .meta { margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--line) }
+.segments { padding: 2px; border-radius: 10px; background: var(--well); border: 1px solid var(--line) }
+.segments button { padding: 5px 14px; color: var(--muted); font-size: 13px; font-weight: 500; border: 1px solid transparent }
+.segments button:hover { color: var(--ink) }
+.segments [aria-pressed=true] { background: var(--on); color: var(--ink); border-color: var(--line) }
+.title { gap: 14px; flex-wrap: wrap; margin: 24px 0 18px; align-items: end }
+h1 { font: 500 clamp(32px,4vw,44px)/1.15 var(--serif); letter-spacing: -.03em }
+p { color: var(--muted) }
+.title p { margin-top: 6px }
+#choices { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px }
+.choice {
+  display: flex; flex-direction: column; min-width: 0; text-align: left; padding: 16px;
+  background: var(--surface); border-radius: 12px; border: 1px solid var(--line);
+}
+.choice:hover { border-color: var(--muted) }
+.choice[aria-pressed=true] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.choice .row { justify-content: space-between; gap: 6px; font-size: 16px; font-weight: 600 }
+.choice .meta { font-size: 10px }
+.choice .row::after { content: ""; width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 50% }
+.choice[aria-pressed=true] .row::after { border-color: var(--accent-text); background: radial-gradient(circle, var(--accent-text) 45%, transparent 50%) }
+.large { display: grid; place-items: center; margin: 20px 0 }
+.large svg { width: 108px; height: 108px }
+.bar { gap: 12px; padding: 0 8px; justify-content: center; background: var(--bar); color: var(--bar-ink); border: 1px solid var(--line); border-radius: 6px; height: 26px; font-size: 13px; font-variant-numeric: tabular-nums }
+.bar .row { gap: 4px; font-weight: 400; font-size: 13px }
+.bar .row::after { display: none }
+.caption { display: block; font-size: 13px; color: var(--muted); margin-top: 14px; line-height: 1.4 }
+body[data-mode="paused"] .live { opacity: .4 }
+body:not([data-mode="focus"]) .digits { color: var(--muted) }
+.magnification::before { content: "6×" }
+.controls { margin: 18px 0 12px; gap: 18px }
+#play { background: var(--accent); color: #141413; font-weight: 600; width: 112px; height: 36px; justify-content: center; gap: 7px }
+#play:hover { filter: brightness(1.06) }
+#play:disabled { opacity: .55; cursor: default }
+#seek { width: 100%; min-width: 64px; flex: 1; appearance: none; height: 32px;
+  background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress)) center/100% 4px no-repeat }
+#seek::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 50%; background: var(--accent) }
+#seek::-moz-range-thumb { width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 50%; background: var(--accent) }
+output { font: 500 13px var(--mono); min-width: 12ch; text-align: right }
+.options { flex-wrap: wrap; gap: 12px; font-size: 13px; color: var(--muted) }
+.options .row { gap: 18px; flex-wrap: wrap }
+label { gap: 6px; white-space: nowrap; cursor: pointer }
+input[type=checkbox] { accent-color: var(--accent-text); width: 15px; height: 15px }
+.strip { margin-top: 28px; padding: 22px 0; border-block: 1px solid var(--line); display: grid; grid-template-columns: minmax(220px,1fr) 2fr; align-items: center; gap: 32px }
+h2 { font: 500 26px/1.3 var(--serif); margin: 4px 0 }
+.strip p, footer { font-size: 13px }
+#frames { display: grid; grid-template-columns: repeat(6,1fr) }
+#frames button { display: grid; justify-items: center; gap: 9px; padding: 10px 2px; font: 12px var(--mono); color: var(--muted) }
+#frames button svg { color: var(--ink) }
+#frames button:hover { background: var(--well); color: var(--accent-text) }
+footer { padding-top: 15px; color: var(--muted) }
+@media (max-width: 930px) {
+  #choices { grid-template-columns: repeat(2, 1fr) }
+  .large { margin: 10px 0 }
+  .strip { grid-template-columns: 1fr; gap: 12px }
+}
+@media (max-width: 510px) {
+  .brand .meta, .bar .battery { display: none }
+  .segments button { padding-inline: 11px }
+  #choices { gap: 8px }
+  .choice { padding: 10px }
+  .choice .meta { display: none }
+  .large svg { width: 72px; height: 72px }
+  .magnification::before { content: "4×" }
+  .bar { gap: 7px; padding: 0 2px; font-size: 12px }
+  .caption { font-size: 12px }
+  .controls { gap: 10px; flex-wrap: wrap }
+  #seek { order: 3; flex: 1 0 100% }
+  #frames button { font-size: 11px }
+}
+@media (max-width: 355px) { .bar .wifi { display: none } }
+@media (prefers-contrast: more) { :root { --line: var(--muted) } }
+</style>
+</head>
+<body data-mode="focus">
+<svg width="0" height="0" aria-hidden="true">
+<defs>
+  <!-- Same 24-unit geometry as Core/FocusGlyph.swift, before path resampling. -->
+  <g id="particle">
+    <circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <g id="ribbons" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></g>
+  </g>
+  <g id="brain" transform="translate(12 12) scale(1.17) translate(-12.3 -10.45)">
+    <path d="M4.6 14.2 C3.2 13.4 2.9 11.4 3.9 10.2 C3.2 8.6 4.2 6.8 5.9 6.6 C6.1 5 7.8 4 9.4 4.6 C10.4 3.3 12.4 3 13.7 4 C15 3.1 17.1 3.4 17.9 4.9 C19.6 5.1 20.9 6.7 20.6 8.4 C21.7 9.5 21.6 11.4 20.5 12.3 C20.6 13.9 19.3 15 17.9 14.9 C18 16.4 16.6 17.4 15.2 17.1 C14.3 17.9 12.9 17.9 12.2 17.1 C10.8 17.4 9.3 16.9 8.8 15.9 C7.4 16.4 5.6 15.7 4.6 14.2 Z"/>
+  </g>
+  <path id="folds" transform="translate(12 12) scale(1.17) translate(-12.3 -10.45)" fill="none"
+        stroke="currentColor" stroke-width="1.11111" stroke-linecap="round"
+        d="M12.6 4.2 C11.7 5.6 13.2 6.8 12.2 8.4 C11.6 9.4 12.4 10.2 12 11.4
+           M6.2 8.4 C7.6 8.2 8.4 9.4 7.8 10.6 M9.4 5 C9.1 6.6 10.4 7.2 9.8 8.6
+           M6.4 12.8 C8.2 12.2 9.6 13 11.2 12.4 C12.4 12 13.2 12.6 14.2 12.2
+           M15.4 5 C14.6 6.4 16 7.4 15.2 8.8 M17.6 8 C16.6 9 17.8 10.2 16.8 11.2
+           M14.6 15.5 C15.8 15.9 17 15.8 18 15.2"/>
+  <path id="petal" d="M12 9.2 C8.2 8.6 7.5 2 12 2 C16.5 2 15.8 8.6 12 9.2 Z"/>
+  <g id="marks"></g>
+</defs>
+</svg>
+<main>
+  <header>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><use href="#particle"/></svg>
+      Nidus <span class="meta">Menu bar study</span>
+    </div>
+    <div class="segments" role="group" aria-label="Appearance" id="theme">
+      <button value="light">Light</button><button value="dark">Dark</button>
+    </div>
+  </header>
+  <div class="title">
+    <div>
+      <h1>Focus in motion</h1>
+      <p>Compare four ways to show elapsed time. Each mark appears at menu bar size and enlarged <span class="magnification"></span>.</p>
+    </div>
+    <div class="segments" role="group" aria-label="Timer state" id="mode">
+      <button value="focus">Focus</button><button value="paused">Paused</button><button value="break">Break</button>
+    </div>
+  </div>
+  <noscript>Enable JavaScript to preview the four designs.</noscript>
+  <div id="choices" role="group" aria-label="Choose a mark to inspect"></div>
+  <div class="controls">
+    <button id="play"><svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor"/></svg><span>Play</span></button>
+    <input id="seek" aria-label="Elapsed time" type="range" min="0" max="1500" value="675">
+    <output id="readout" for="seek" aria-live="off"></output>
+  </div>
+  <div class="options">
+    <span id="explain"></span>
+    <div class="row">
+      <label><input type="checkbox" checked id="digits">Show time</label>
+      <label><input type="checkbox" id="reduce">Reduce motion</label>
+    </div>
+  </div>
+  <section class="strip" aria-labelledby="selected">
+    <div>
+      <div class="meta">Focus · 25 minutes</div>
+      <h2 id="selected"></h2>
+      <p id="note"></p>
+    </div>
+    <div id="frames" role="group" aria-label="Jump to elapsed time in focus"></div>
+  </section>
+  <footer>Select a design to inspect its milestones. This offline preview leaves Nidus settings unchanged.</footer>
+</main>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const five = fn => Array.from({ length: 5 }, (_, i) => fn(i)).join('');
+const icon = (id, size, type = '') =>
+  `<svg class="${type}" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"/></svg>`;
+
+// The resting particle's ribbons are also the stationary center of Orbit.
+function polar(radius, degrees) {
+  const angle = degrees * Math.PI / 180;
+  return [12 + radius * Math.sin(angle), 12 - radius * Math.cos(angle)];
+}
+$('#ribbons').innerHTML = five(i => {
+  const start = polar(2.6, i * 72);
+  const mid = polar(4.65, i * 72 + 58 * .45);
+  const end = polar(6.7, i * 72 + 58);
+  const control = mid.map((v, j) => 2 * v - (start[j] + end[j]) / 2);
+  return `<path d="M${start} Q${control} ${end}"/>`;
+});
+
+const designs = [
+  {
+    name: 'Brain',
+    caption: 'The brain fills from the bottom up.',
+    note: 'The outline stays familiar. The first and last minutes are harder to see where the brain narrows.',
+    draw(p, id) {
+      return `<clipPath id="level-${id}"><rect y="${21.5 - 19.5 * p}" width="24" height="24"/></clipPath>
+        <use href="#brain" fill="currentColor" opacity=".85" clip-path="url(#level-${id})"/>
+        <use href="#brain" stroke="currentColor" stroke-width="1.28205" fill="none"/>
+        <use href="#folds"/>`;
+    }
+  },
+  {
+    name: 'Orbit',
+    caption: 'A dot traces one lap around the five ribbons.',
+    note: 'Read it like a clock face. The trail distinguishes a fresh start from a full lap.',
+    draw(p) {
+      return `<use href="#ribbons" transform="translate(3.6 3.6) scale(.7)" stroke-width="2"/>
+        <g fill="none" stroke="currentColor" transform="rotate(-90 12 12)">
+          <circle cx="12" cy="12" r="9" stroke-width="1.5" opacity=".25"/>
+          <circle cx="12" cy="12" r="9" stroke-width="2" pathLength="1" stroke-dasharray="${p} 1"/>
+        </g>
+        <circle cx="12" cy="3" r="2.2" fill="currentColor" transform="rotate(${360 * p} 12 12)"/>`;
+    }
+  },
+  {
+    name: 'Bloom',
+    caption: 'A petal unfolds for each fifth of the session.',
+    note: 'Count the open petals for broad milestones. In this session each petal takes five minutes to grow.',
+    draw(p) {
+      return '<circle cx="12" cy="12" r="1.65" fill="currentColor"/>' + five(i => {
+        const growth = Math.min(1, Math.max(0, p * 5 - i));
+        return `<g transform="rotate(${72 * i} 12 12)">
+          <use href="#petal" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".45"/>
+          <use href="#petal" fill="currentColor" stroke="currentColor" stroke-width="1.3"
+               transform="translate(12 9.2) scale(${Math.sqrt(growth)}) translate(-12 -9.2)"/>
+        </g>`;
+      });
+    }
+  },
+  {
+    name: 'Moon',
+    caption: 'A crescent widens into a full moon.',
+    note: 'The filled area follows elapsed time. A straight edge marks the halfway point.',
+    draw(p) {
+      // Change the signed width of the inner half-ellipse. Its area is linear in width.
+      const width = 9.5 * (1 - 2 * p);
+      return `<path fill="currentColor" d="M12 2.5 A9.5 9.5 0 0 1 12 21.5 A${Math.abs(width)} 9.5 0 0 ${width < 0 ? 1 : 0} 12 2.5Z"/>
+        <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+    }
+  }
+];
+
+$('#marks').innerHTML = designs.map((_, i) => `<g id="live-${i}"></g>`).join('');
+$('#choices').innerHTML = designs.map((design, i) => `
+  <button class="choice" value="${i}">
+    <span class="row"><span>${design.name} ${i === 0 ? '<span class="meta">Current</span>' : ''}</span></span>
+    <span class="large">${icon('live-' + i, 108, 'live')}</span>
+    <span class="bar" aria-hidden="true">
+      <svg class="wifi" width="17" height="15" viewBox="0 0 18 15" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M1 5 Q9 -1.5 17 5 M3.5 8 Q9 3.5 14.5 8 M6 11 Q9 8.5 12 11"/>
+        <circle cx="9" cy="13" r="1" fill="currentColor" stroke="none"/>
+      </svg>
+      <span class="row">${icon('live-' + i, 18, 'live')}<span class="digits"></span></span>
+      <svg class="battery" width="23" height="12" viewBox="0 0 23 12">
+        <rect x=".5" y=".5" rx="3" width="19" height="11" fill="none" stroke="currentColor" opacity=".6"/>
+        <rect x="2" y="2" width="12" height="8" rx="1.5" fill="currentColor"/>
+        <path d="M21 4 Q24 6 21 8" fill="currentColor" opacity=".6"/>
+      </svg>
+      9:41
+    </span>
+    <span class="caption">${design.caption}</span>
+  </button>`).join('');
+
+function select(group, value) {
+  for (const button of $(group).children) button.setAttribute('aria-pressed', button.value === value);
+}
+function theme(value) {
+  document.documentElement.dataset.theme = value;
+  select('#theme', value);
+}
+$('#theme').onclick = event => { if (event.target.value) theme(event.target.value); };
+theme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+function inspect(index) {
+  const design = designs[index];
+  select('#choices', String(index));
+  $('#selected').textContent = design.name;
+  $('#note').textContent = design.note;
+  $('#frames').innerHTML = Array.from({ length: 6 }, (_, i) => `
+    <button value="${i * 300}" aria-label="Show ${i * 5} minutes elapsed in focus">
+      <svg width="36" height="36" viewBox="0 0 24 24" aria-hidden="true">${design.draw(i / 5, 'frame-' + i)}</svg>
+      ${i * 20}%
+    </button>`).join('');
+}
+$('#choices').onclick = event => {
+  const button = event.target.closest('button');
+  if (button) inspect(Number(button.value));
+};
+inspect(2);
+
+const seek = $('#seek'), reduce = $('#reduce'), play = $('#play');
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+reduce.checked = motionPreference.matches;
+const marks = designs.map((_, i) => $('#live-' + i));
+const digits = document.querySelectorAll('.digits');
+const focusLength = 1500, breakLength = 300;
+let length = focusLength, elapsed = Number(seek.value), focusElapsed = elapsed;
+let mode = 'focus', playing = false, frame, start, initial;
+
+function clock(seconds) {
+  const two = n => String(n).padStart(2, '0');
+  return two(Math.floor(seconds / 60)) + ':' + two(seconds % 60);
+}
+function paint() {
+  const p = elapsed / length;
+  const left = clock(Math.ceil(length - elapsed));
+  const percent = Math.floor(elapsed * 100 / length);
+  seek.value = Math.floor(elapsed);
+  seek.style.setProperty('--progress', p * 100 + '%');
+  seek.setAttribute('aria-valuetext', `${percent}% elapsed, ${left} left`);
+  $('#readout').textContent = `${percent}% · ${left} left`;
+  digits.forEach(node => { node.textContent = left; });
+  designs.forEach((design, i) => {
+    marks[i].innerHTML = mode === 'break' ? '<use href="#particle"/>' : design.draw(p, i);
+  });
+}
+function transport() {
+  play.disabled = mode === 'paused';
+  play.querySelector('path').setAttribute('d', playing ? 'M2 1H5V11H2ZM7 1H10V11H7Z' : 'M2 0L12 6L2 12Z');
+  play.querySelector('span').textContent = playing ? 'Pause' : elapsed >= length ? 'Replay' : 'Play';
+  play.setAttribute('aria-label', play.querySelector('span').textContent + ' preview');
+  $('#explain').textContent = mode === 'paused' ? 'Paused at 40% opacity. Drag to inspect another point.' :
+    mode === 'break' ? 'All four return to the resting particle for a five-minute break.' :
+    reduce.checked ? 'The preview advances in 10% steps. Drag for finer control.' :
+    'Play 25 minutes in 15 seconds, or drag to compare.';
+}
+function stop() {
+  playing = false;
+  cancelAnimationFrame(frame);
+  transport();
+}
+function tick(now) {
+  const delta = Math.max(0, now - start) / 15000;
+  const increment = reduce.checked ? Math.floor(delta * 10) * (length / 10) : delta * length;
+  const next = initial + delta * length >= length ? length : initial + increment;
+  if (next !== elapsed) {
+    elapsed = next;
+    paint();
+  }
+  if (elapsed >= length) stop();
+  else frame = requestAnimationFrame(tick);
+}
+play.onclick = () => {
+  if (playing) return stop();
+  if (elapsed >= length) elapsed = 0;
+  start = performance.now();
+  initial = elapsed;
+  playing = true;
+  paint();
+  transport();
+  frame = requestAnimationFrame(tick);
+};
+function changeMode(next) {
+  if (mode === next) return;
+  if (next === 'break') {
+    focusElapsed = elapsed;
+    elapsed = 0;
+  } else if (mode === 'break') elapsed = focusElapsed;
+  mode = next;
+  document.body.dataset.mode = mode;
+  length = mode === 'break' ? breakLength : focusLength;
+  seek.max = length;
+  select('#mode', mode);
+  stop();
+  paint();
+}
+$('#mode').onclick = event => { if (event.target.value) changeMode(event.target.value); };
+seek.oninput = () => {
+  elapsed = Number(seek.value);
+  stop();
+  paint();
+};
+$('#frames').onclick = event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  changeMode('focus');
+  elapsed = Number(button.value);
+  stop();
+  paint();
+};
+$('#digits').onchange = event => digits.forEach(node => { node.hidden = !event.target.checked; });
+reduce.onchange = stop;
+motionPreference.onchange = event => { reduce.checked = event.matches; stop(); };
+document.onvisibilitychange = () => { if (document.hidden) stop(); };
+select('#mode', mode);
+stop();
+paint();
+</script>
+</body>
+</html>

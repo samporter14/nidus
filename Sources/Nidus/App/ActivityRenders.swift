@@ -205,9 +205,9 @@ extension NidusModel {
 
 extension RenderSurfaces {
     static func renderActivity(model: NidusModel, settings: SettingsWindowController, in directory: URL) async {
-        await shootSettings(model, settings, tab: .activity, name: "activity-empty", height: 900, in: directory)
+        await shoot(FocusActivityPage(model: model), width: 640, height: 900, name: "activity-empty", in: directory)
         model.seedActivityPreview()
-        await shootSettings(model, settings, tab: .activity, name: "activity-overview", height: 1500, in: directory)
+        await shoot(FocusActivityPage(model: model), width: 640, height: 1500, name: "activity-overview", in: directory)
         // Categories: the tab, a filtered list, and the day's ribbon by category.
         await shoot(FocusActivityPage(model: model, initialPeriod: .week, initialListKind: .categories), width: 640, height: 1500,
                     name: "activity-categories", in: directory)
@@ -243,7 +243,10 @@ extension RenderSurfaces {
         ]
         await shoot(NidusSettingsPage { ActivitySortCard(model: model, items: unsorted) }, width: 640, height: 420,
                     name: "activity-sort-uncategorized", in: directory)
-        await shootWindow(settings, page: "activity", name: "activity-window", in: directory)
+        await shootWindow(settings, page: ActivityDestination.overviewID, name: "activity-window", in: directory)
+        await shootWindow(settings, page: NidusModel.activitySearchPageID, name: "activity-search", in: directory)
+        await shootWindow(settings, page: NidusModel.workReviewPageID, name: "activity-review", in: directory)
+        await shootWindow(settings, page: "activity", name: "activity-preferences", in: directory)
         await renderCategoryTargets(model: model, in: directory)
         await renderActivityTrends(model: model, in: directory)
         // Coding time by project (0.7.1): last, as it replaces the seeded today.

@@ -2,37 +2,53 @@
 //  ActivitySectionBar.swift
 //  Nidus
 //
-//  A quiet row of plain buttons over the Activity page that scrolls to each
-//  section and marks the one in view. Lighter than SolanumSegmented: the
-//  section in view gets the raised pill, the rest are just words.
+//  Activity's sidebar and the row of section links for narrow windows.
+//  Both follow the same anchors as the page scrolls.
 //
 
 import SwiftUI
 
 enum ActivitySection: String, CaseIterable, Identifiable, Hashable {
-    case overview, day, bars, week, trends, hours, drift, apps, sessions
+    case overview, day, bars, week, trends, hours, drift, apps, projects, sessions
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .overview: return "Overview"
-        case .day: return "Day"
-        case .bars: return "Bars"
+        case .day: return "Timeline"
+        case .bars: return "Daily pattern"
         case .week: return "Week"
         case .trends: return "Trends"
         case .hours: return "Hours"
         case .drift: return "Drift"
         case .apps: return "Apps"
+        case .projects: return "Projects"
         case .sessions: return "Sessions"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overview: "square.grid.2x2"
+        case .day: "chart.bar.xaxis"
+        case .bars: "chart.bar"
+        case .week: "calendar"
+        case .trends: "chart.line.uptrend.xyaxis"
+        case .hours: "clock"
+        case .drift: "arrow.triangle.branch"
+        case .apps: "macwindow.on.rectangle"
+        case .projects: "folder"
+        case .sessions: "timer"
         }
     }
 
     /// The sections a period shows, top to bottom. A day has its ribbon; a
     /// week or a month has the daily bars instead.
-    static func shown(for period: ActivityPeriod) -> [ActivitySection] {
-        // Trends is a card of the week and month views only.
-        period == .today ? [.overview, .day, .week, .hours, .drift, .apps, .sessions]
-                         : [.overview, .bars, .week, .trends, .hours, .drift, .apps, .sessions]
+    static func shown(for period: ActivityPeriod, shape: ActivityPageShape = .full, hasProjects: Bool = false) -> [ActivitySection] {
+        guard shape == .full else { return shape == .awayOnly && period == .today ? [.overview, .day] : [.overview] }
+        let main: [ActivitySection] = period == .today ? [.overview, .day, .week, .hours, .drift, .apps]
+                                                       : [.overview, .bars, .week, .trends, .hours, .drift, .apps]
+        return main + (hasProjects ? [.projects] : []) + [.sessions]
     }
 
     /// The section in view: the last whose top has reached `threshold`, or
@@ -53,12 +69,14 @@ enum ActivitySection: String, CaseIterable, Identifiable, Hashable {
 @MainActor @Observable
 final class ActivitySectionTracker {
     private(set) var active: ActivitySection?
+    @ObservationIgnored private var chosen: ActivitySection?
     @ObservationIgnored private var tops: [ActivitySection: CGFloat] = [:]
     /// The sections the page shows now. One that has gone is forgotten; one
     /// scrolled out of a lazy list keeps the last place it reported.
     @ObservationIgnored var order: [ActivitySection] = ActivitySection.shown(for: .today) {
         didSet {
             guard order != oldValue else { return }
+            chosen = nil
             tops = tops.filter { order.contains($0.key) }
             refresh()
         }
@@ -72,13 +90,20 @@ final class ActivitySectionTracker {
         refresh()
     }
 
-    /// A tap names the section at once, before the scroll has finished.
+    /// Near the end of the page a header can't reach the top. Keep the
+    /// clicked destination selected until the user starts scrolling again.
     func choose(_ section: ActivitySection) {
-        if active != section { active = section }
+        chosen = section
+        refresh()
+    }
+
+    func resumeTracking() {
+        chosen = nil
+        refresh()
     }
 
     private func refresh() {
-        let next = ActivitySection.active(tops: tops, order: order, threshold: Self.threshold)
+        let next = chosen ?? ActivitySection.active(tops: tops, order: order, threshold: Self.threshold)
         if next != active { active = next }
     }
 }
@@ -132,5 +157,58 @@ struct ActivitySectionBar: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Solanum.hairline).frame(height: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sections")
+    }
+}
+
+struct ActivitySidebar: View {
+    @ObservedObject var model: NidusModel
+    let sections: [ActivitySection]
+    let tracker: ActivitySectionTracker
+    let jump: (ActivitySection) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    row("Search", icon: "magnifyingglass", action: model.openActivitySearch)
+                        .help("Search activity (⌘F)")
+                    row(model.workReviewTitle, icon: "checklist", action: model.openWorkReview)
+                    Divider().padding(.vertical, 9)
+                    ForEach(sections) { section in
+                        row(section.title, icon: section.symbol, selected: (tracker.active ?? .overview) == section) {
+                            jump(section)
+                        }
+                    }
+                }
+                .padding(12)
+            }
+            Divider()
+            row("Activity settings", icon: "gearshape") { model.openSettings(.activity) }
+                .padding(12)
+        }
+        .frame(width: 186)
+        .background(.bar)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Activity sections")
+    }
+
+    private func row(_ title: String, icon: String, selected: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .frame(width: 18)
+                    .foregroundStyle(selected ? Solanum.clayText : Solanum.inkMuted)
+                Text(title)
+                    .lineLimit(1)
+                    .font(.solanum(.body, weight: selected ? .semibold : .regular))
+            }
+            .foregroundStyle(selected ? Solanum.clayText : Solanum.ink)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .padding(.horizontal, 9)
+            .background(Solanum.clay.opacity(selected ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

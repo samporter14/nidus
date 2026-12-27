@@ -18,9 +18,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension NidusModel {
-    /// Search, pushed inside the Activity tab (its "activity:" prefix).
+    /// Search in the Activity window.
     nonisolated static let activitySearchPageID = "activity:search"
-    /// One day of Activity, pushed inside the Activity tab: "activity:day:2026-12-08".
+    /// One day in the Activity window: "activity:day:2026-12-08".
     nonisolated static let activityDayPagePrefix = "activity:day:"
 
     nonisolated static func activityDayPageID(_ day: String) -> String { activityDayPagePrefix + day }
@@ -45,6 +45,8 @@ extension NidusModel {
     /// Writes the day containing `day` as a Markdown lab log, through a save
     /// panel. Today's time not yet saved is included, as the CSV export does.
     func exportLabLog(day: Date = Date()) {
+        // The user may switch between Activity and Settings while the log is built.
+        let owner = NSApp?.keyWindow as? SettingsWindow
         let sessions = activitySessions
         let excluded = activityExcludedApps
         let recorder = controller?.activityRecorder
@@ -67,13 +69,12 @@ extension NidusModel {
                 ActivityLabLog.markdown(day: day, logs: loaded, sessions: sessions, categorizer: categorizer,
                                         excluded: excluded, calendar: calendar, now: now, appVersion: version)
             }.value
-            saveLabLog(Data(text.utf8), name: ActivityLabLog.fileName(for: day, calendar: calendar))
+            saveLabLog(Data(text.utf8), name: ActivityLabLog.fileName(for: day, calendar: calendar), owner: owner)
         }
     }
 
-    /// As the CSV export saves (ActivitySettings.swift): a sheet over
-    /// Settings when it is open, the file written off the main actor.
-    private func saveLabLog(_ data: Data, name: String) {
+    /// Put the sheet on the originating window and write the file off the main actor.
+    private func saveLabLog(_ data: Data, name: String, owner: NSWindow?) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.nameFieldStringValue = name
@@ -87,7 +88,7 @@ extension NidusModel {
                 if let failure { NSAlert(error: failure).runModal() }
             }
         }
-        if let window = host?.workspace.settings.window, window.isVisible {
+        if let window = owner, window.isVisible {
             panel.beginSheetModal(for: window, completionHandler: write)
         } else { write(panel.runModal()) }
     }
@@ -109,6 +110,7 @@ struct ActivitySearchPage: View {
     /// The days read for this page, kept while it is open so each keystroke
     /// doesn't read them again. Cleared when the page goes.
     @State private var cache: (key: LoadKey, logs: [ActivityDayLog])?
+    @Environment(ActivityNavigation.self) private var navigation: ActivityNavigation?
     @FocusState private var fieldFocused: Bool
 
     private struct LoadKey: Equatable {
@@ -194,6 +196,7 @@ struct ActivitySearchPage: View {
             }
         }
         .onAppear { fieldFocused = true }
+        .onChange(of: navigation?.searchRequest) { _, _ in fieldFocused = true }
         .task(id: request) { await run(request) }
         .onDisappear {
             // Nothing searches once the page is gone, so the days read go too.

@@ -17,16 +17,15 @@ struct FocusActivityPage: View {
     var calendar: Calendar = .current
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(SettingsJump.self) private var settingsJump: SettingsJump?
-    var initialSessionID: UUID? = nil
+    // Narrow windows keep the navigation in one row above the timeline.
+    @State private var showsSidebar = false
 
     init(model: NidusModel, now: Date? = nil, calendar: Calendar = .current,
-         initialSessionID: UUID? = nil, initialPeriod: ActivityPeriod = .today,
+         initialPeriod: ActivityPeriod = .today,
          initialListKind: ActivityListKind = .apps, initialCategoryFilter: String? = nil, initialDay: Date? = nil) {
         self.model = model
         self.now = now
         self.calendar = calendar
-        self.initialSessionID = initialSessionID
         _period = State(initialValue: initialDay == nil ? initialPeriod : .today)
         // Opened on one day (from Search's "Show this day").
         _periodOffset = State(initialValue: initialDay.map { ActivityPeriod.dayOffset(of: $0, from: now ?? Date(), calendar: calendar) } ?? 0)
@@ -124,74 +123,78 @@ struct FocusActivityPage: View {
         ActivityFilterScope.includesLive(sessionProjectID: liveProjectID, filter: projectID) ? liveFocus : nil
     }
 
-    /// A jump from "Jump to a setting" to this block: its disclosure opens.
-    private func jumpRequest(_ anchor: String) -> UUID? {
-        guard let destination = settingsJump?.destination, destination.page == SettingsTab.activity.pageID,
-              destination.anchor == anchor else { return nil }
-        return destination.request
-    }
-
     var body: some View {
         let rangeSessions = displayedSessions
         let scope = displayedScope
         let shape = ActivityPageShape(sessions: rangeSessions.count, hasStretches: scope.hasStretches,
                                       observed: scope.totals.observed, away: scope.awayEntries.count)
+        let sections = ActivitySection.shown(for: period, shape: shape, hasProjects: !displayedInsights.isEmpty)
         return ScrollViewReader { proxy in
-            NidusSettingsPage(jumpPage: SettingsTab.activity.pageID) {
-                hero
-                filters(scope)
-                // The day's highlight stands on its own, Mac time or none.
-                if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
-                    ActivityDayHighlight(text: highlight)
+            HStack(spacing: 0) {
+                if showsSidebar {
+                    ActivitySidebar(model: model, sections: sections, tracker: tracker) { jump(to: $0, using: proxy) }
+                    Divider()
                 }
-                switch shape {
-                case .empty:
-                    emptyState
-                case .awayOnly:
-                    // No Mac time, only labelled time away: the day with its
-                    // labels, which the ribbon lets you change, and their totals.
-                    if period == .today { dayRibbon(scope, sessions: rangeSessions) }
-                    awayList(scope)
-                case .full:
-                    overview(scope, sessions: rangeSessions)
-                    if period == .today {
-                        dayRibbon(scope, sessions: rangeSessions)
-                    } else {
-                        dailyPattern(scope.totals, sessions: rangeSessions)
+                Form {
+                    hero
+                    filters(scope)
+                    // The day's highlight stands on its own, Mac time or none.
+                    if period == .today, let highlight = displayedDayLog?.highlight, !highlight.isEmpty {
+                        ActivityDayHighlight(text: highlight)
                     }
-                    weekGlance
-                    if period != .today { trendsCard }
-                    hourHeatmap
-                    drift
-                    ActivitySortCard(model: model, items: displayedUncategorized)
-                    rankedList(displayedFiltered ?? scope.totals)
-                    awayList(scope)
-                    projectInsights
-                    sessionList(rangeSessions)
+                    switch shape {
+                    case .empty:
+                        emptyState
+                    case .awayOnly:
+                        // No Mac time, only labelled time away: the day with its
+                        // labels, which the ribbon lets you change, and their totals.
+                        if period == .today { dayRibbon(scope, sessions: rangeSessions) }
+                        awayList(scope)
+                    case .full:
+                        overview(scope, sessions: rangeSessions)
+                        if period == .today {
+                            dayRibbon(scope, sessions: rangeSessions)
+                        } else {
+                            dailyPattern(scope.totals, sessions: rangeSessions)
+                        }
+                        weekGlance
+                        if period != .today { trendsCard }
+                        hourHeatmap
+                        drift
+                        ActivitySortCard(model: model, items: displayedUncategorized)
+                        rankedList(displayedFiltered ?? scope.totals)
+                        awayList(scope)
+                        projectInsights
+                        sessionList(rangeSessions)
+                    }
                 }
-                EndOfDaySettingsSection(model: model)
-                    .id(ActivitySettingsAnchor.endOfDay)
-                NidusSettingsCard { AwaySettingsSection(model: model, openRequest: jumpRequest(ActivitySettingsAnchor.timeAway)) }
-                    .id(ActivitySettingsAnchor.timeAway)
-                NidusSettingsCard { ActivityTrackingControls(model: model, openRequest: jumpRequest(ActivitySettingsAnchor.tracking)) }
-                    .id(ActivitySettingsAnchor.tracking)
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if shape == .full {
-                    ActivitySectionBar(sections: ActivitySection.shown(for: period), tracker: tracker) { jump(to: $0, using: proxy) }
+                .formStyle(.grouped)
+                .tint(FocusPalette.clay)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting || phase == .tracking { tracker.resumeTracking() }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if !showsSidebar && shape == .full {
+                        ActivitySectionBar(sections: sections, tracker: tracker) { jump(to: $0, using: proxy) }
+                    }
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 780 } action: { showsSidebar = $0 }
         .sheet(item: $selectedSession) { entry in
             ActivitySessionRecap(entry: entry)
                 .frame(minWidth: 430, minHeight: 440)
         }
-        .onAppear { refreshProjects(); openInitialSession() }
-        .onChange(of: period, initial: true) { _, value in tracker.order = ActivitySection.shown(for: value) }
+        .onAppear { refreshProjects() }
+        .onChange(of: requestedInterval.start) { _, _ in tracker.resumeTracking() }
+        .onChange(of: sections, initial: true) { _, value in tracker.order = value }
+        .onChange(of: model.controller?.historyVersion) { _, _ in selectedSession = nil }
+        .onChange(of: model.activityExcludedApps) { _, _ in selectedSession = nil }
         .task(id: requestedCacheKey) { await reload(requestedCacheKey) }
         .task(id: digestRequest) { await reloadDigest(digestRequest) }
         .task(id: comparisonRequest) { await reloadComparison(comparisonRequest) }
         .task(id: calendarRequest) { await reloadCalendar(calendarRequest) }
+        .onChange(of: model.calendarTitlesInActivity) { _, _ in calendarEvents = [:] }
         .onChange(of: calendarWatcher.changes) { _, _ in calendarEvents = [:] }
         .onDisappear {
             // Nothing watches the calendar once the page is gone, so what was read goes too.
@@ -220,9 +223,16 @@ struct FocusActivityPage: View {
                             .help("Export lab log for this day: sessions, categories, documents and time away, as Markdown")
                             .accessibilityLabel("Export lab log for this day")
                     }
-                    Button(action: model.openActivitySearch) { Image(systemName: "magnifyingglass") }
-                        .help("Search the days of activity kept on this Mac")
-                        .accessibilityLabel("Search activity")
+                    if !showsSidebar {
+                        Button(model.workReviewTitle, action: model.openWorkReview)
+                            .lineLimit(1)
+                        Button(action: model.openActivitySearch) { Image(systemName: "magnifyingglass") }
+                            .help("Search the days of activity kept on this Mac")
+                            .accessibilityLabel("Search activity")
+                        Button { model.openSettings(.activity) } label: { Image(systemName: "gearshape") }
+                            .help("Activity settings")
+                            .accessibilityLabel("Activity settings")
+                    }
                 }
                 .buttonStyle(.borderless)
                 Text(model.activityAllDayEnabled ? "A record of your day: what was in front, and when."
@@ -244,6 +254,7 @@ struct FocusActivityPage: View {
                 }
             }
             .padding(.top, 4)
+            .activitySectionAnchor(.overview, tracker: tracker)
         } content: {
             EmptyView()
         }
@@ -319,7 +330,7 @@ struct FocusActivityPage: View {
                     .foregroundStyle(Solanum.ink)
                 Text(model.activityAllDayEnabled
                      ? "Nothing was counted in the selected time range and project."
-                     : "Activity appears here for recorded focus sessions in the selected time range and project. To see your whole day, turn on Track all day under Tracking.")
+                     : "Activity appears here for recorded focus sessions in the selected time range and project. To see your whole day, open Activity settings and turn on Track all day under Tracking.")
                     .font(.solanum(.label, weight: .regular))
                     .foregroundStyle(Solanum.inkMuted)
                     .multilineTextAlignment(.center)
@@ -344,7 +355,6 @@ struct FocusActivityPage: View {
                                color: Solanum.clayText, comparison: lines.focused)
             }
             .padding(.top, 8)
-            .activitySectionAnchor(.overview, tracker: tracker)
             Text(verbatim: ActivityOverviewLine.text(lead: totals.lead, sessions: sessions.count, withinFocus: !allDay))
                 .font(.solanum(.label, weight: .regular))
                 .foregroundStyle(Solanum.inkMuted)
@@ -406,27 +416,13 @@ struct FocusActivityPage: View {
     private func dayRibbonCard(_ ribbon: ActivityRibbon, scope: ActivityScope, sessions: [SessionEntry]) -> some View {
         let byCategory = model.activityRibbonByCategory
         return NidusSettingsCard {
-            HStack(spacing: 6) {
-                Spacer(minLength: 0)
-                Text("Color by")
-                    .font(.solanum(.caption))
-                    .foregroundStyle(Solanum.inkMuted)
-                Picker("Color by", selection: Binding(get: { byCategory }, set: { model.activityRibbonByCategory = $0 })) {
-                    Text("App").tag(false)
-                    Text("Category").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .controlSize(.mini)
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityLabel("Color the day by")
-            }
-            .padding(.top, 8)
-            .activitySectionAnchor(.day, tracker: tracker)
             ActivityDayRibbon(ribbon: ribbon, calendar: calendar, openSession: { id in
                 selectedSession = sessions.first { $0.id == id }
             }, calendarBand: calendarBandState, awayActions: awayActions(for: ribbon),
-               stretches: scope.stretches, now: effectiveNow)
+               stretches: scope.stretches, now: effectiveNow,
+               colorByCategory: Binding(get: { byCategory }, set: { model.activityRibbonByCategory = $0 }))
+            .id(requestedInterval.start)
+            .activitySectionAnchor(.day, tracker: tracker)
             .padding(.vertical, 8)
         }
     }
@@ -459,6 +455,7 @@ struct FocusActivityPage: View {
     private func reloadCalendar(_ request: CalendarRequest) async {
         guard let day = request.day, request.access == .authorized else {
             calendarWatcher.watch(false)
+            calendarEvents = [:]
             return
         }
         calendarWatcher.watch(true)
@@ -834,6 +831,7 @@ struct FocusActivityPage: View {
                     .font(.solanum(.label, weight: .regular))
                     .foregroundStyle(Solanum.inkMuted)
             }
+            .activitySectionAnchor(.projects, tracker: tracker)
         } content: {
             NidusSettingsCard {
                 ForEach(values.prefix(4)) { item in
@@ -1039,11 +1037,6 @@ struct FocusActivityPage: View {
                 }
             }
         }
-    }
-
-    private func openInitialSession() {
-        guard let initialSessionID, let entry = sessions.first(where: { $0.id == initialSessionID }) else { return }
-        selectedSession = entry
     }
 
     private func refreshProjects() {
