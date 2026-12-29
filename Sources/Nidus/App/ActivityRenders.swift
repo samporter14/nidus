@@ -86,8 +86,14 @@ extension NidusModel {
             let start = date.addingTimeInterval(hour * squeeze * 3600)
             let end = min(start.addingTimeInterval(minutes * squeeze * 60), Date())
             guard end > start else { return }
-            run += 1
-            log.add(FocusActivitySegment(start: start, end: end, appID: app.0, appName: app.1, site: site, title: title, continuity: run))
+            // Only the surrounding demo activities are squeezed into the hours
+            // so far. They cannot also be in front during the seeded session.
+            let pieces = [(start, min(end, session.start)), (max(start, session.end), end)]
+            for (left, right) in pieces where left < right {
+                run += 1
+                log.add(FocusActivitySegment(start: left, end: right, appID: app.0, appName: app.1,
+                                             site: site, title: title, continuity: run))
+            }
         }
         add(8.4, 22, mail)
         for row in session.activitySegments ?? [] {
@@ -107,6 +113,7 @@ extension NidusModel {
         add(17.4, 32, illustrator, title: "Figure 2 layout")
         add(18.0, 18, safari, site: "reddit.com")
         add(18.35, 12, messages)
+        log.stretches.sort { $0.start < $1.start }
         recorder.store.enqueue(.write(log))
     }
 
@@ -205,6 +212,30 @@ extension NidusModel {
 
 extension RenderSurfaces {
     static func renderActivity(model: NidusModel, settings: SettingsWindowController, in directory: URL) async {
+        if ProcessInfo.processInfo.arguments.contains("--insights-only") {
+            guard Demo.isActive else { return }
+            model.seedActivityPreview()
+            model.activityPrefersDial = true
+            await shoot(FocusActivityPage(model: model), width: 710, height: 1140, name: "focus-dial", in: directory,
+                        settle: .milliseconds(1300))
+            await shoot(ActivityWorkReviewPage(model: model), width: 656, height: 810, name: "review-work", in: directory)
+            let key = ActivityDayLog.key(for: Date(), calendar: .current)
+            if let log = model.controller?.activityRecorder.store.load(day: key) {
+                let records = log.stretches.map { ActivityVisitRecord(day: key, stretch: $0) }
+                let rules = model.activityCategorizer
+                let total = ActivityWorkReview.workSeconds(log.stretches.map { ActivityWorkReview.Item($0) }, using: rules)
+                let example = records.first { ActivityWorkReview.isWork(rules.category(for: $0.stretch), using: rules) }
+                let input = ActivityVisitSelection(records, initial: example?.id, work: total, scope: "day")
+                await shoot(ActivityVisitEditor(model: model, source: input).background(Color(nsColor: .windowBackgroundColor)),
+                            width: 536, height: 548, name: "just-this-visit", in: directory)
+            }
+            await shoot(NidusSettingsPage { FocusSweetSpotsCard(model: model) }, width: 590, height: 432,
+                        name: "sweet-spots", in: directory)
+            model.setDisplayPreference(true, NidusModel.Key.popoverFocusDial)
+            await shoot(NidusPopover(model: model).background(Color(nsColor: .windowBackgroundColor)),
+                        width: 440, name: "popover-dial", in: directory, settle: .milliseconds(1250))
+            return
+        }
         await shoot(FocusActivityPage(model: model), width: 640, height: 900, name: "activity-empty", in: directory)
         model.seedActivityPreview()
         await shoot(FocusActivityPage(model: model), width: 640, height: 1500, name: "activity-overview", in: directory)

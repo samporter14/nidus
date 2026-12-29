@@ -65,6 +65,7 @@ struct TodayOverview {
     /// Labelled time away today, whether or not its label counts anywhere.
     let away: TimeInterval
     let ribbon: ActivityRibbon
+    let dial: ActivityFocusDialData
     let apps: [ActivityRank]
     let websites: [ActivityRank]
     let documents: [ActivityRank]
@@ -101,14 +102,27 @@ struct TodayOverview {
         return log.day == key ? log : ActivityDayLog(day: key)
     }
 
+    /// The widget and popover use the same record, including the part of
+    /// an overnight session that belongs to this day.
+    static func focusDial(log: ActivityDayLog, sessions: [SessionEntry], live: ActivityRibbon.Focus?,
+                          day: DateInterval, categorizer: ActivityCategorizer, calendar: Calendar,
+                          reusing scope: ActivityScope? = nil) -> ActivityFocusDialData {
+        let covered = scope ?? ActivityScope(logs: [log], sessions: sessions, awayFrom: categorizer, calendar: calendar)
+        return ActivityFocusDial(scope: covered, sessions: sessions, live: live, day: day, using: categorizer,
+                                 includeDetails: false).data
+    }
+
     /// `liveFocused` is the running session's focused time, pauses excluded.
     /// The totals count finished sessions only, so it is added here.
     init(log: ActivityDayLog, sessions: [SessionEntry], live: ActivityRibbon.Focus?, liveFocused: TimeInterval,
          tracking: Bool, now: Date, categorizer: ActivityCategorizer, calendar: Calendar = .current) {
-        let today = sessions.filter { calendar.isDate($0.start, inSameDayAs: now) }
         let day = calendar.dateInterval(of: .day, for: now) ?? DateInterval(start: now, duration: 86_400)
+        let overlapping = ActivityFocusDial.overlapping(sessions, day: day)
+        let today = overlapping.filter { $0.start >= day.start }
         let scope = ActivityScope(logs: [log], sessions: today, live: live.map { DateInterval(start: $0.start, end: max($0.start, $0.end)) },
                                   awayFrom: categorizer, calendar: calendar)
+        dial = Self.focusDial(log: log, sessions: overlapping, live: live, day: day, categorizer: categorizer,
+                              calendar: calendar, reusing: today.count == overlapping.count ? scope : nil)
         // Labelled time away is drawn too, so a day spent only away from the
         // Mac still reads as a day.
         var ribbon = ActivityRibbon(stretches: scope.stretches, sessions: today, live: live, day: day, now: now, calendar: calendar,
@@ -138,7 +152,7 @@ struct TodayOverview {
         leaders = [.apps: scope.totals.apps.first?.seconds ?? 0, .websites: scope.totals.sites.first?.seconds ?? 0,
                    .documents: scope.totals.documents.first?.seconds ?? 0]
 
-        if atMac > 0 || focused > 0 || away > 0 || live != nil || !ribbon.isEmpty {
+        if atMac > 0 || focused > 0 || away > 0 || live != nil || !ribbon.isEmpty || !dial.focus.isEmpty {
             state = .data
         } else {
             state = tracking ? .empty : .off

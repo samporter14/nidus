@@ -3,8 +3,8 @@
 //  Nidus
 //
 //  Which category a stretch of recorded activity counts under, worked out
-//  when it is viewed. Day files hold apps and sites only, so a category the
-//  user edits today also reads back over earlier days.
+//  when viewed. A correction to one visit takes precedence over the rules
+//  below. Changes to those rules still apply to every automatic visit.
 //
 //  Rules, decided once:
 //
@@ -47,6 +47,13 @@ struct ActivityCategorizer: Sendable {
     /// The Work group's id. Categories made by the user are UUIDs and the
     /// presets are words that are not this one.
     static let workID = "work"
+    static let personalID = "visit:personal"
+    static let excludedID = "visit:excluded"
+
+    func category(for stretch: FocusActivitySegment) -> String? {
+        if let choice = stretch.visitChoice { return choice.groupID }
+        return category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
+    }
     /// The id of the entry for time no group claims.
     static let uncategorizedID = "uncategorized"
     static let uncategorizedName = "Uncategorized"
@@ -256,6 +263,7 @@ struct ActivityCategorizer: Sendable {
     /// distraction?" goes through here.
     func role(forGroup id: String?) -> FocusCategory.Role? {
         guard let id else { return nil }
+        if id == Self.personalID { return .neutral }
         return groups.first { $0.id == id }?.role
     }
 
@@ -306,21 +314,21 @@ struct ActivityCategorizer: Sendable {
     /// Time per group over a day's stretches, longest first, Uncategorized
     /// as its own entry. Groups with no time are left out.
     func totals(of stretches: [FocusActivitySegment]) -> [ActivityCategoryTotal] {
-        totals(stretches.lazy.map { ($0.appID, $0.site, $0.url, $0.title, $0.seconds) })
+        totals(stretches.lazy.map { ($0.appID, $0.site, $0.url, $0.title, $0.seconds, $0.visitChoice) })
     }
 
     /// The same over totals rows. These carry no address, so a site is read
     /// as its domain (or its service's page).
     func totals(of rows: [FocusActivity]) -> [ActivityCategoryTotal] {
-        totals(rows.lazy.map { ($0.appID, $0.site, nil, $0.title, $0.seconds) })
+        totals(rows.lazy.map { ($0.appID, $0.site, nil, $0.title, $0.seconds, nil) })
     }
 
     /// Stretches and the rows of time that has no stretches (a session
     /// recorded without a timeline) counted together.
     func totals(of stretches: [FocusActivitySegment], plus rows: [FocusActivity]) -> [ActivityCategoryTotal] {
-        let items: [(String, String?, String?, String?, TimeInterval)] =
-            stretches.map { ($0.appID, $0.site, $0.url, $0.title, $0.seconds) }
-            + rows.map { ($0.appID, $0.site, nil, $0.title, $0.seconds) }
+        let items: [(String, String?, String?, String?, TimeInterval, ActivityVisitChoice?)] =
+            stretches.map { ($0.appID, $0.site, $0.url, $0.title, $0.seconds, $0.visitChoice) }
+            + rows.map { ($0.appID, $0.site, nil, $0.title, $0.seconds, nil) }
         return totals(items)
     }
 
@@ -342,17 +350,23 @@ struct ActivityCategorizer: Sendable {
 
     /// The name and symbol of a group by its id; nil is Uncategorized.
     func label(of id: String?) -> (name: String, symbol: String) {
+        if id == Self.personalID { return ("Personal", "person") }
+        if id == Self.excludedID { return ("Excluded", "minus.circle") }
         if let group = groups.first(where: { $0.id == id }) { return (group.name, group.symbol) }
         return (Self.uncategorizedName, Self.uncategorizedSymbol)
     }
 
-    private func totals(_ items: some Sequence<(String, String?, String?, String?, TimeInterval)>) -> [ActivityCategoryTotal] {
+    private func totals(_ items: some Sequence<(String, String?, String?, String?, TimeInterval, ActivityVisitChoice?)>) -> [ActivityCategoryTotal] {
         // Many stretches share an app and page; the matcher parses a URL for
         // every group, so each distinct one is read once.
         var seen: [String: String?] = [:]
         var seconds: [String: TimeInterval] = [:]
         var uncategorized: TimeInterval = 0
-        for (appID, site, url, title, time) in items where time.isFinite && time > 0 {
+        for (appID, site, url, title, time, choice) in items where time.isFinite && time > 0 {
+            if let choice {
+                if choice != .excluded { seconds[choice.groupID, default: 0] += time }
+                continue
+            }
             // Only a coding app's title (its project) can change the answer.
             let project = ActivityOverrides.project(appID: appID, title: title)
             let key = appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (project ?? "")
@@ -372,6 +386,11 @@ struct ActivityCategorizer: Sendable {
             return ActivityCategoryTotal(id: group.id, name: group.name, symbol: group.symbol,
                                          seconds: time, share: time / all)
         }
+        if let time = seconds[Self.personalID] {
+            let personal = label(of: Self.personalID)
+            result.append(ActivityCategoryTotal(id: Self.personalID, name: personal.name, symbol: personal.symbol,
+                                                seconds: time, share: time / all))
+        }
         if uncategorized > 0 {
             result.append(ActivityCategoryTotal(id: Self.uncategorizedID, name: Self.uncategorizedName,
                                                 symbol: Self.uncategorizedSymbol,
@@ -386,6 +405,7 @@ extension FocusActivitySegment {
     /// app, its project. Stretches with the same key always count under the
     /// same group, so callers judge each key once.
     var categoryKey: String {
-        appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (ActivityOverrides.project(appID: appID, title: title) ?? "")
+        if let choice = visitChoice { return choice.groupID }
+        return appID + "\u{1}" + (url ?? site ?? "") + "\u{1}" + (ActivityOverrides.project(appID: appID, title: title) ?? "")
     }
 }

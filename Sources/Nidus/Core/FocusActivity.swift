@@ -43,6 +43,8 @@ struct FocusActivitySegment: Codable, Equatable, Sendable, Identifiable {
     var url: String?
     /// Changes at a pause or relaunch, even when two dates happen to touch.
     var continuity: Int
+    /// Only the recorded interval carries a correction. New observations start automatic.
+    var visitChoice: ActivityVisitChoice?
 
     var seconds: TimeInterval { max(0, end.timeIntervalSince(start)) }
 

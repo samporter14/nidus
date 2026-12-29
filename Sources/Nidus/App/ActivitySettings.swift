@@ -13,6 +13,7 @@ extension NidusModel.Key {
     static let activityIdleMinutes = "activityIdleMinutes"
     static let activityRetentionDays = "activityRetentionDays"
     static let activityPausedUntil = "activityPausedUntil"
+    static let activityPrefersDial = "activityPrefersDial"
     static let activityRibbonCategory = "activityRibbonByCategory"
 }
 
@@ -52,7 +53,10 @@ extension NidusModel {
             // Pauses are already out of `elapsed`.
             liveFocused = controller.engine.elapsed ?? 0
         }
-        return TodayOverview(log: log.hiding(activityExcludedApps), sessions: activitySessions, live: live, liveFocused: liveFocused,
+        guard let day = Calendar.current.dateInterval(of: .day, for: now) else { return nil }
+        let excluded = activityExcludedApps
+        let today = ActivityFocusDial.overlapping(controller.history.sessions, day: day).map { $0.hiding(excluded) }
+        return TodayOverview(log: log.hiding(excluded), sessions: today, live: live, liveFocused: liveFocused,
                              tracking: tracksActivityAllDay, now: now,
                              categorizer: activityCategorizer)
     }
@@ -68,10 +72,15 @@ extension NidusModel {
             || overrides.countsAnythingAsWork
     }
 
+    var activityPrefersDial: Bool {
+        get { preference(Key.activityPrefersDial, default: false) }
+        set { setDisplayPreference(newValue, Key.activityPrefersDial) }
+    }
+
     /// Whether the day's ribbon is colored by category rather than by app.
     var activityRibbonByCategory: Bool {
         get { preference(Key.activityRibbonCategory, default: false) }
-        set { setPreference(newValue, Key.activityRibbonCategory) }
+        set { setDisplayPreference(newValue, Key.activityRibbonCategory) }
     }
 
     var activityTrackingEnabled: Bool {

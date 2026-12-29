@@ -44,13 +44,13 @@ struct ActivityHeatmap: Equatable, Sendable {
     /// hour as the calendar does.
     init(stretches: [FocusActivitySegment], categorizer: ActivityCategorizer, calendar: Calendar = .current) {
         var groups: [String: String?] = [:]
-        for stretch in stretches where stretch.end > stretch.start {
+        for stretch in stretches where stretch.end > stretch.start && stretch.visitChoice != .excluded {
             let key = stretch.categoryKey
             let group: String?
             if let known = groups[key] {
                 group = known
             } else {
-                group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
+                group = categorizer.category(for: stretch)
                 groups[key] = .some(group)
             }
             Self.forEachHour(of: stretch, calendar: calendar) { slot, seconds in
@@ -114,7 +114,7 @@ struct ActivityHourDetail: Equatable, Sendable {
 
     /// Cut as the grid cuts, so it adds up to the square.
     mutating func add(_ stretches: [FocusActivitySegment], calendar: Calendar = .current) {
-        for stretch in stretches where stretch.end > stretch.start {
+        for stretch in stretches where stretch.end > stretch.start && stretch.visitChoice != .excluded {
             ActivityHeatmap.forEachHour(of: stretch, calendar: calendar) { slot, part in
                 guard slot == self.slot else { return }
                 seconds += part
@@ -195,8 +195,8 @@ struct ActivityDayDigest: Equatable, Sendable {
          calendar: Calendar = .current, truncated: Bool = false) {
         heatmap = ActivityHeatmap(stretches: stretches, categorizer: categorizer, calendar: calendar)
         let counted = away.filter { categorizer.counts(awayLabel: $0.labelID) }.map(ActivityAway.stretch(for:))
-        for stretch in stretches + counted where stretch.end > stretch.start {
-            let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
+        for stretch in stretches + counted where stretch.end > stretch.start && stretch.visitChoice != .excluded {
+            let group = categorizer.category(for: stretch)
                 ?? ActivityCategorizer.uncategorizedID
             var start = stretch.start
             while start < stretch.end {

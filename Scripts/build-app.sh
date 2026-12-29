@@ -75,6 +75,8 @@ xcrun swiftc -O -parse-as-library -application-extension -module-name NidusWidge
     -target "$(uname -m)-apple-macos27.0" -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
     "$ROOT/Widget/NidusWidget.swift" "$ROOT/Sources/Nidus/Core/WidgetSnapshot.swift" \
     "$ROOT/Sources/Nidus/App/SolanumTokens.swift" \
+    "$ROOT/Sources/Nidus/App/ActivityFocusDialFace.swift" \
+    "$ROOT/Sources/Nidus/App/ActivityFocusDialCompact.swift" \
     -Xlinker -e -Xlinker _NSExtensionMain \
     -o "$WIDGET/Contents/MacOS/NidusWidget"
 cp "$ROOT/Widget/Info.plist" "$WIDGET/Contents/Info.plist"

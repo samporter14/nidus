@@ -21,6 +21,7 @@ struct FocusStatsPage: View {
         NidusSettingsPage {
             if stats.isEmpty {
                 emptyState
+                FocusSweetSpotsCard(model: model)
             } else {
                 summary(stats)
             }
@@ -81,6 +82,8 @@ struct FocusStatsPage: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
         }
+
+        FocusSweetSpotsCard(model: model)
 
         NidusSettingsCard {
             NidusControlRow(title: "Time focused") { NidusValuePill(text: FocusFormat.long(stats.totalFocused)) }

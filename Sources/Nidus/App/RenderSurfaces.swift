@@ -358,7 +358,7 @@ enum RenderSurfaces {
     }
 
     static func shoot<V: View>(_ view: V, width: CGFloat, height: CGFloat? = nil, name: String,
-                               in directory: URL, padded: Bool = false) async {
+                               in directory: URL, padded: Bool = false, settle: Duration = .milliseconds(350)) async {
         for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
             // Pinned to its width, as the card presenter measures: unpinned,
             // the hosting view's least size is the content laid out at no
@@ -385,7 +385,7 @@ enum RenderSurfaces {
             window.contentView = hosting
             window.orderFrontRegardless()
             hosting.layoutSubtreeIfNeeded()
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: settle)
             guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { continue }
             hosting.cacheDisplay(in: hosting.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?

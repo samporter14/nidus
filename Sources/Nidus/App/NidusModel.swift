@@ -31,6 +31,8 @@ final class NidusModel: NSObject, ObservableObject {
     /// The last Count as change, for its Undo (ActivityWorkReviewPage.swift):
     /// shown by the Sort card and Review Work until another change or Undo.
     @Published var countAsUndo: CountAsUndo?
+    @Published var activityVisitUndo: ActivityVisitUndo?
+    @Published var activityVisitRevision = 0
     var driftComputedAt: Date?
     let driftDigests = ActivityDigestCache()
     /// A widget only needs a few setup labels, not decoded workspaces per tick.
@@ -824,6 +826,12 @@ extension NidusModel {
         preferences?.list(forKey: key, default: value) ?? value
     }
 
+    /// A view switch only needs to redraw the UI, without reapplying recorder settings.
+    func setDisplayPreference<Value: Codable>(_ value: Value, _ key: String) {
+        preferences?.setValueQuietly(value, forKey: key)
+        objectWillChange.send()
+    }
+
     func setPreference<Value: Codable>(_ value: Value, _ key: String) {
         preferences?.setValue(value, forKey: key)
         objectWillChange.send()
@@ -1138,6 +1146,7 @@ extension NidusModel {
     /// what was counted toward them was worked out from the history and goes
     /// with it.
     func clearHistory() {
+        activityVisitUndo = nil
         let left = controller?.clearHistory() ?? []
         recentGoals = []
         clearPlanStarts()
@@ -1338,4 +1347,3 @@ struct FocusFile: Codable, Equatable {
         }
     }
 }
-

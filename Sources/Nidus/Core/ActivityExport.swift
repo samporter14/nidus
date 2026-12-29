@@ -34,18 +34,18 @@ enum ActivityExport {
         local.dateFormat = "yyyy-MM-dd HH:mm:ss"
         let stretches = logs.flatMap(\.stretches)
         var rows: [(start: Date, fields: [String])] = []
-        func reading(appID: String, site: String?, url: String?, title: String?) -> [String] {
+        func reading(appID: String, site: String?, url: String?, title: String?, choice: ActivityVisitChoice? = nil) -> [String] {
             guard let categorizer else { return ["", ""] }
-            let group = categorizer.category(appID: appID, site: site, url: url, title: title)
+            let group = choice?.groupID ?? categorizer.category(appID: appID, site: site, url: url, title: title)
             return [categorizer.label(of: group).name, categorizer.role(forGroup: group)?.rawValue ?? ""]
         }
         func add(_ start: Date, _ end: Date, app: String, appID: String, site: String?, title: String?, url: String?,
-                 session: SessionEntry?, seconds: TimeInterval, kind: Kind) {
+                 session: SessionEntry?, seconds: TimeInterval, kind: Kind, choice: ActivityVisitChoice? = nil) {
             rows.append((start, [ActivityDayLog.key(for: start, calendar: calendar), formatter.string(from: start),
                                  formatter.string(from: end), app, site ?? "", title ?? "", url ?? "",
                                  session == nil ? "false" : "true", session?.projectName ?? "", session?.goal ?? "",
                                  String(seconds)]
-                         + reading(appID: appID, site: site, url: url, title: title)
+                         + reading(appID: appID, site: site, url: url, title: title, choice: choice)
                          + [appID, kind.rawValue, local.string(from: start)]))
         }
         for stretch in stretches {
@@ -56,7 +56,7 @@ enum ActivityExport {
                 let middle = start.addingTimeInterval(end.timeIntervalSince(start) / 2)
                 add(start, end, app: stretch.appName, appID: stretch.appID, site: stretch.site, title: stretch.title,
                     url: stretch.url, session: overlapping.first { $0.start <= middle && middle < $0.end },
-                    seconds: end.timeIntervalSince(start), kind: .app)
+                    seconds: end.timeIntervalSince(start), kind: .app, choice: stretch.visitChoice)
             }
         }
         // Labelled time away is a row of its own: app Away, the label as its

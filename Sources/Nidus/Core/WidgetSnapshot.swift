@@ -30,6 +30,54 @@ struct WidgetToday: Codable, Equatable, Sendable {
         var endMinute: Int
     }
 
+    /// One bit per elapsed minute per ring, including a repeated hour. This
+    /// keeps even very fragmented days small without dropping earlier runs.
+    /// The number in the center comes from the original, unrounded intervals.
+    struct Dial: Codable, Equatable, Sendable {
+        private let workSeconds: TimeInterval
+        private let work: Data
+        private let focus: Data
+
+        init?(_ data: ActivityFocusDialData) {
+            guard data.workSeconds > 0 || !data.focus.isEmpty else { return nil }
+            workSeconds = data.workSeconds
+            let minutes = Int(ceil(data.day.duration / 60))
+            func mask(_ intervals: [DateInterval]) -> Data {
+                var bits = Data(count: (minutes + 7) / 8)
+                for span in intervals {
+                    let start = max(0, Int(span.start.timeIntervalSince(data.day.start) / 60))
+                    let end = min(minutes, Int(ceil(span.end.timeIntervalSince(data.day.start) / 60)))
+                    guard start < end else { continue }
+                    for minute in start..<end { bits[minute / 8] |= 1 << (minute % 8) }
+                }
+                return bits
+            }
+            work = mask(data.work)
+            focus = mask(data.focus)
+        }
+
+        func data(in day: DateInterval) -> ActivityFocusDialData? {
+            let minutes = Int(ceil(day.duration / 60))
+            guard workSeconds >= 0, workSeconds <= day.duration,
+                  work.count == (minutes + 7) / 8, focus.count == work.count else { return nil }
+            func intervals(_ bits: Data) -> [DateInterval] {
+                var result: [DateInterval] = []
+                var start: Date?
+                for minute in 0...minutes {
+                    if minute < minutes && bits[minute / 8] & (1 << (minute % 8)) != 0 {
+                        if start == nil { start = day.start.addingTimeInterval(Double(minute) * 60) }
+                    } else if let first = start {
+                        let end = min(day.end, day.start.addingTimeInterval(Double(minute) * 60))
+                        result.append(DateInterval(start: first, end: end))
+                        start = nil
+                    }
+                }
+                return result
+            }
+            return ActivityFocusDialData(day: day, work: intervals(work), focus: intervals(focus), workSeconds: workSeconds)
+        }
+    }
+
     /// One of the day's biggest categories, for the large widget. `tint` is
     /// what the app's charts use: 0 or more is a palette slot, -1 the quiet
     /// "other", -2 the Work group.
@@ -108,6 +156,8 @@ struct WidgetToday: Codable, Equatable, Sendable {
     /// The first category with a daily target. nil with none, and in a file
     /// from before this was kept.
     var target: Target?
+    /// Optional for older snapshots and days without Work or focus.
+    var dial: Dial?
 
     var total: Int { work + distracting + other }
 
@@ -131,6 +181,7 @@ extension WidgetToday {
         focus = try? c.decodeIfPresent([Span].self, forKey: .focus)
         top = try? c.decodeIfPresent([Category].self, forKey: .top)
         target = try? c.decodeIfPresent(Target.self, forKey: .target)
+        dial = try? c.decodeIfPresent(Dial.self, forKey: .dial)
     }
 }
 
@@ -148,6 +199,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     static let setupLimit = 4
     /// The Nidus Today widget, reloaded alone when only `today` changed.
     static let todayKind = "local.sam.nidus.today"
+    static let dialKind = "local.sam.nidus.focus-dial"
 
     var version = 1
     var state: State = .idle
@@ -182,6 +234,13 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     func today(at date: Date, calendar: Calendar = .current) -> WidgetToday? {
         guard let today, today.total > 0, today.day == WidgetToday.key(for: date, calendar: calendar) else { return nil }
         return today
+    }
+
+    /// A focus session can exist without any time in the all-day record.
+    func focusDial(at date: Date, calendar: Calendar = .current) -> ActivityFocusDialData? {
+        guard let today, today.day == WidgetToday.key(for: date, calendar: calendar),
+              let day = calendar.dateInterval(of: .day, for: date) else { return nil }
+        return today.dial?.data(in: day)
     }
 
     /// The links the widget's buttons open: Nidus does the rest, under the

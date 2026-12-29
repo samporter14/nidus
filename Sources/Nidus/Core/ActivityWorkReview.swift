@@ -25,6 +25,7 @@ enum ActivityWorkReview {
         /// The window title; for a coding app it names the project.
         var title: String?
         var seconds: TimeInterval
+        var visit: ActivityVisitRecord?
 
         init(appID: String, appName: String, site: String? = nil, url: String? = nil, title: String? = nil,
              seconds: TimeInterval) {
@@ -36,9 +37,11 @@ enum ActivityWorkReview {
             self.seconds = seconds
         }
 
-        init(_ stretch: FocusActivitySegment) {
+        init(_ stretch: FocusActivitySegment, day: String? = nil) {
             self.init(appID: stretch.appID, appName: stretch.appName, site: stretch.site, url: stretch.url,
                       title: stretch.title, seconds: stretch.seconds)
+            visit = ActivityVisitRecord(day: day ?? ActivityDayLog.key(for: stretch.start, calendar: .current),
+                                        stretch: stretch)
         }
 
         init(_ row: FocusActivity) {
@@ -57,6 +60,7 @@ enum ActivityWorkReview {
         case websiteRule
         /// A label for time away counts there (Time away settings).
         case awayLabel
+        case visit
 
         init(_ step: ActivityCategorizer.Explanation.Step) {
             switch step {
@@ -69,6 +73,7 @@ enum ActivityWorkReview {
 
         var title: String {
             switch self {
+            case .visit: return "Just this visit"
             case .choice: return "Your choice"
             case .appList: return "Apps list"
             case .websiteRule: return "Website rule"
@@ -90,7 +95,8 @@ enum ActivityWorkReview {
         /// The first item counted under it, which a preview asks about again.
         var sample: Item
 
-        var source: Source { Source(explanation.step) }
+        var recorded: [ActivityVisitRecord] = []
+        var source: Source { sample.visit?.stretch.visitChoice == .work ? .visit : Source(explanation.step) }
         var group: String? { explanation.group }
     }
 
@@ -108,20 +114,31 @@ enum ActivityWorkReview {
         for item in items where item.seconds > 0 {
             let lookup = item.appID + "\u{1}" + (item.url ?? item.site ?? "") + "\u{1}"
                 + (ActivityOverrides.project(appID: item.appID, title: item.title) ?? "")
-            let explanation = known[lookup] ?? categorizer.explain(appID: item.appID, site: item.site, url: item.url,
-                                                                   title: item.title)
-            known[lookup] = explanation
-            guard isWork(explanation.group, using: categorizer) else { continue }
-            let (subject, name) = described(item, explanation)
-            let id = subject.map { "\($0)" } ?? "away:" + (explanation.matched ?? item.appID)
-            if var row = rows[id] {
-                row.seconds += item.seconds
-                row.visits += 1
-                rows[id] = row
+            let explanation: ActivityCategorizer.Explanation
+            let subject: ActivityOverrides.Subject?
+            let name: String
+            let id: String
+            if let choice = item.visit?.stretch.visitChoice {
+                guard choice == .work else { continue }
+                explanation = .init(group: choice.groupID, step: .nothing, matched: nil)
+                subject = nil
+                name = item.site ?? item.appName
+                id = "visit:" + item.appID + "\u{1}" + name
             } else {
-                rows[id] = Row(id: id, name: name, subject: subject, explanation: explanation, seconds: item.seconds,
-                               visits: 1, sample: item)
+                explanation = known[lookup] ?? categorizer.explain(appID: item.appID, site: item.site, url: item.url,
+                                                                   title: item.title)
+                known[lookup] = explanation
+                guard isWork(explanation.group, using: categorizer) else { continue }
+                (subject, name) = described(item, explanation)
+                id = subject.map { "\($0)" } ?? "away:" + (explanation.matched ?? item.appID)
             }
+            if rows[id] == nil {
+                rows[id] = Row(id: id, name: name, subject: subject, explanation: explanation, seconds: 0,
+                               visits: 0, sample: item)
+            }
+            rows[id]?.seconds += item.seconds
+            rows[id]?.visits += 1
+            if let visit = item.visit, !ActivityAway.isAway(appID: item.appID) { rows[id]?.recorded.append(visit) }
         }
         return rows.values.sorted {
             $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.name.lowercased() < $1.name.lowercased()
@@ -160,6 +177,7 @@ enum ActivityWorkReview {
     /// One line on why a row counts as Work, naming the rule and where it
     /// lives, and the category's role when the group is not Work itself.
     static func reason(_ row: Row, using categorizer: ActivityCategorizer) -> String {
+        if row.source == .visit { return "Marked as Work for the selected time only" }
         let subject: String
         switch row.subject {
         case .domain(let domain)?: subject = domain
@@ -180,6 +198,10 @@ enum ActivityWorkReview {
         var known: [String: Bool] = [:]
         var total: TimeInterval = 0
         for item in items where item.seconds > 0 {
+            if let choice = item.visit?.stretch.visitChoice {
+                if choice == .work { total += item.seconds }
+                continue
+            }
             let lookup = item.appID + "\u{1}" + (item.url ?? item.site ?? "") + "\u{1}"
                 + (ActivityOverrides.project(appID: item.appID, title: item.title) ?? "")
             let counts = known[lookup] ?? isWork(categorizer.category(appID: item.appID, site: item.site, url: item.url,
@@ -209,7 +231,7 @@ enum ActivityWorkReview {
         let after = categorizer.replacing(overrides: changed)
         var moved: TimeInterval = 0
         var known: [String: Bool] = [:]
-        for item in items where item.seconds > 0 {
+        for item in items where item.seconds > 0 && item.visit?.stretch.visitChoice == nil {
             let lookup = item.appID + "\u{1}" + (item.url ?? item.site ?? "") + "\u{1}"
                 + (ActivityOverrides.project(appID: item.appID, title: item.title) ?? "")
             let moves = known[lookup] ?? (

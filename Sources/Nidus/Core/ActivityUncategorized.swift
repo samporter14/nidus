@@ -70,7 +70,7 @@ enum ActivityUncategorized {
         // Many stretches share an app and page; each distinct one is judged once.
         var judged: [String: ActivityOverrides.Subject?] = [:]
         let all: [(String, String, String?, String?, String?, TimeInterval)] =
-            stretches.map { ($0.appID, $0.appName, $0.site, $0.url, $0.title, $0.seconds) }
+            stretches.filter { $0.visitChoice == nil }.map { ($0.appID, $0.appName, $0.site, $0.url, $0.title, $0.seconds) }
             + rows.map { ($0.appID, $0.appName, $0.site, nil, $0.title, $0.seconds) }
         for (appID, appName, site, url, title, seconds) in all where seconds.isFinite && seconds > 0 {
             // A coding project counted somewhere is not offered with its app.

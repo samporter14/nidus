@@ -160,6 +160,9 @@ struct ActivityWorkReviewPage: View {
     @State private var query = ""
     @State private var savedOrder: SavedOrder = .name
     @State private var items: [ActivityWorkReview.Item] = []
+    @State private var rows: [ActivityWorkReview.Row] = []
+    @State private var visitSelection: ActivityVisitSelection?
+    private var total: TimeInterval { rows.reduce(0) { $0 + $1.seconds } }
     @State private var loaded = false
     @State private var showAll = false
     @State private var pending: Pending?
@@ -168,24 +171,27 @@ struct ActivityWorkReviewPage: View {
         var range: Range
         var dayVersion: Int
         var excluded: Set<String>
+        var overrides: ActivityOverrides
+        var work: FocusCategory
+        var categories: [FocusCategory]
+        var labels: [AwayLabel]
     }
 
     private var loadKey: LoadKey {
-        LoadKey(range: range, dayVersion: model.controller?.activityDayVersion ?? 0, excluded: model.activityExcludedApps)
+        LoadKey(range: range, dayVersion: model.controller?.activityDayVersion ?? 0, excluded: model.activityExcludedApps,
+                overrides: model.activityOverrides, work: model.workGroup, categories: model.categories, labels: model.awayLabels)
     }
 
     var body: some View {
         let categorizer = model.activityCategorizer
-        let rows = ActivityWorkReview.rows(items, using: categorizer)
         let shown = filtered(rows)
-        let total = ActivityWorkReview.workSeconds(items, using: categorizer)
         return NidusSettingsPage {
             NidusSettingsSection {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(verbatim: model.workReviewTitle)
                         .font(.solanum(.display))
                         .foregroundStyle(Solanum.ink)
-                    Text("What counted as \(model.workGroup.name), and why. A change here is a Count as choice: it changes Activity, past and future, and never what a session blocks.")
+                    Text("Choose Visits to correct individual entries or Change rule for past and future visits. Neither affects blocking.")
                         .font(.solanum(.body))
                         .foregroundStyle(Solanum.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -212,6 +218,7 @@ struct ActivityWorkReviewPage: View {
                     .font(.solanum(.label))
                     .foregroundStyle(Solanum.ink)
                 CountAsUndoBar(model: model)
+                ActivityVisitUndoBar(model: model)
             }
             if let pending { confirmation(pending) }
             NidusSettingsSection {
@@ -244,10 +251,15 @@ struct ActivityWorkReviewPage: View {
                 }
             }
         }
+        .sheet(item: $visitSelection) { ActivityVisitEditor(model: model, source: $0) }
+        .onChange(of: model.activityExcludedApps) { _, _ in visitSelection = nil }
+        .onChange(of: model.activityNamesEnabled) { _, _ in visitSelection = nil }
+        .onChange(of: model.controller?.historyClears) { _, _ in visitSelection = nil }
         .task(id: loadKey) { await load(loadKey) }
         .onChange(of: model.activityOverrides) { _, _ in pending = nil }
         .onDisappear {
             items = []
+            rows = []
             loaded = false
             pending = nil
         }
@@ -270,7 +282,7 @@ struct ActivityWorkReviewPage: View {
         case .site?, .domain?: return "globe"
         case .page?: return "safari"
         case .project?: return "chevron.left.forwardslash.chevron.right"
-        case nil: return "figure.walk"
+        case nil: return row.source == .visit ? "pin" : "figure.walk"
         }
     }
 
@@ -302,9 +314,17 @@ struct ActivityWorkReviewPage: View {
                 .font(.solanum(.caption, weight: .medium, design: .rounded))
                 .foregroundStyle(Solanum.inkMuted)
                 .monospacedDigit()
+            if !row.recorded.isEmpty && model.tracksActivityAllDay {
+                Button("Visits…") {
+                    pending = nil
+                    visitSelection = ActivityVisitSelection(row.recorded, work: total, scope: range.title)
+                }
+                .controlSize(.small)
+                .help("Change selected visits without changing the rule.")
+            }
             if let subject = row.subject {
                 moveMenu(subject, name: row.name, current: row.group, isChoice: row.source == .choice)
-            } else {
+            } else if row.source == .awayLabel {
                 Button("Time away settings") { model.openSettings(.activity) }
                     .font(.solanum(.caption))
                     .buttonStyle(.link)
@@ -312,13 +332,13 @@ struct ActivityWorkReviewPage: View {
             }
         }
         .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     /// Where a subject could count instead. Picking one asks for Apply first.
     private func moveMenu(_ subject: ActivityOverrides.Subject, name: String, current: String?,
                           isChoice: Bool) -> some View {
-        Menu("Change") {
+        Menu("Change rule") {
             if current != ActivityCategorizer.workID {
                 Button(model.workGroup.name) { propose(subject, name: name, to: .work) }
             }
@@ -473,16 +493,24 @@ struct ActivityWorkReviewPage: View {
         }
         let excluded = key.excluded
         let categorizer = model.activityCategorizer
-        let days = logs.map { $0.hiding(excluded) }
-        let built = await Task.detached(priority: .userInitiated) { () -> [ActivityWorkReview.Item] in
-            let scope = ActivityScope(logs: days, sessions: [], includeTimeline: false,
-                                      awayFrom: categorizer, calendar: calendar)
-            let stretches = scope.categoryStretches.map { (stretch: FocusActivitySegment) in ActivityWorkReview.Item(stretch) }
-            let rows = scope.categoryRows.map { (row: (day: Date, row: FocusActivity)) in ActivityWorkReview.Item(row.row) }
-            return stretches + rows
+        // Group once per change off the main thread. Timer ticks and search
+        // reuse the result. Keep the day file's key even after travel.
+        let built = await Task.detached(priority: .userInitiated) { [logs] in
+            var items: [ActivityWorkReview.Item] = []
+            for log in logs {
+                let day = log.hiding(excluded)
+                let inputs = day.categoryInputs
+                items += inputs.stretches.map { ActivityWorkReview.Item($0, day: day.day) }
+                items += inputs.rows.map { ActivityWorkReview.Item($0) }
+                for entry in day.awayEntries where categorizer.counts(awayLabel: entry.labelID) {
+                    items.append(ActivityWorkReview.Item(ActivityAway.stretch(for: entry), day: day.day))
+                }
+            }
+            return (items, ActivityWorkReview.rows(items, using: categorizer))
         }.value
         guard !Task.isCancelled else { return }
-        items = built
+        items = built.0
+        rows = built.1
         loaded = true
     }
 }
