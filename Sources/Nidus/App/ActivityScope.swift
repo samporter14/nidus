@@ -74,7 +74,9 @@ struct ActivityScope: Sendable {
                 kept += log.stretches
                 awayEntries += log.awayEntries
                 rows += log.totals.map { (day, $0) }
-                if log.truncated { unsegmented += log.totals.map { (day, $0) } } else { exact += log.stretches }
+                let inputs = log.categoryInputs
+                unsegmented += inputs.rows.map { (day, $0) }
+                exact += inputs.stretches
             }
         }
         let recorded = sessions.isEmpty ? nil : ActivityCoverage(intervals: days.lazy.flatMap(\.recordedIntervals))
@@ -174,7 +176,8 @@ struct ActivityScope: Sendable {
             seen[key] = id
             return id
         }
-        let stretches = categoryStretches.filter { $0.seconds > 0 && !ActivityAway.isAway(appID: $0.appID) && group(appID: $0.appID, site: $0.site, url: $0.url, title: $0.title) == groupID }
+        let stretches = categoryStretches.filter { $0.seconds > 0 && !ActivityAway.isAway(appID: $0.appID)
+                && ($0.visitChoice?.groupID ?? group(appID: $0.appID, site: $0.site, url: $0.url, title: $0.title)) == groupID }
         var rows: [(day: Date, row: FocusActivity)] = stretches.map { stretch in
             (calendar.startOfDay(for: stretch.start),
              FocusActivity(appID: stretch.appID, appName: stretch.appName, site: stretch.site, title: stretch.title,
@@ -300,7 +303,7 @@ struct ActivityRibbon {
             guard case .category(let categorizer) = colorBy else { return stretch.appID }
             let address = stretch.categoryKey
             if let known = groupOf[address] { return known }
-            let id = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title) ?? ActivityCategorizer.uncategorizedID
+            let id = categorizer.category(for: stretch) ?? ActivityCategorizer.uncategorizedID
             groupOf[address] = id
             return id
         }
@@ -327,7 +330,8 @@ struct ActivityRibbon {
 
         var merged: [FocusActivitySegment] = []
         for stretch in stretches.sorted(by: { $0.start < $1.start }) {
-            if let last = merged.last, ActivityTimeline.sameContext(last, stretch), stretch.start.timeIntervalSince(last.end) <= 2,
+            if let last = merged.last, last.visitChoice == stretch.visitChoice,
+               ActivityTimeline.sameContext(last, stretch), stretch.start.timeIntervalSince(last.end) <= 2,
                stretch.start >= last.end {
                 merged[merged.count - 1].end = stretch.end
             } else {

@@ -9,27 +9,33 @@
 //  outlives the popover: closing it releases the hosting tree.
 //
 
-import Combine
 import SwiftUI
+
+extension NidusModel.Key {
+    static let popoverFocusDial = "popoverFocusDial"
+}
+
+private enum TodayDisplay: Hashable {
+    case list(ActivityListKind)
+    case dial
+}
 
 struct TodayPopoverPiece: View {
     @ObservedObject var model: NidusModel
     @State private var overview: TodayOverview?
     /// Bumped on each rebuild, so the drawn content redraws only then.
     @State private var generation = 0
-    @State private var kind: ActivityListKind = .apps
+    @State private var display: TodayDisplay = .list(.apps)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if let overview {
                 switch overview.state {
-                case .data:
-                    TodayContent(overview: overview, generation: generation, kind: kind, choose: { kind = $0 },
+                case .data, .empty:
+                    TodayContent(overview: overview, generation: generation, display: display, choose: choose,
                                  model: model, counted: refresh)
                         .equatable()
-                case .empty:
-                    note("Nothing counted yet today.")
                 case .off:
                     HStack(spacing: NidusSpacing.sm) {
                         note("All-day tracking is off.")
@@ -42,10 +48,11 @@ struct TodayPopoverPiece: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear(perform: refresh)
-        .onReceive(dayVersion) { _ in refresh() }
-        .onChange(of: model.isActive) { refresh() }
-        .onChange(of: model.isOnBreak) { refresh() }
+        .onAppear {
+            if model.preference(NidusModel.Key.popoverFocusDial, default: false) { display = .dial }
+            refresh()
+        }
+        .onChange(of: refreshKey) { refresh() }
         // Cancelled by SwiftUI when the popover's tree goes.
         .task {
             while !Task.isCancelled {
@@ -56,15 +63,28 @@ struct TodayPopoverPiece: View {
         }
     }
 
-    /// The day's record changing, as a publisher that is quiet without a controller.
-    private var dayVersion: AnyPublisher<Int, Never> {
-        guard let controller = model.controller else { return Empty().eraseToAnyPublisher() }
-        return controller.$activityDayVersion.dropFirst().eraseToAnyPublisher()
+    /// One rebuild when the session ends and the break starts together.
+    /// The model already forwards the controller's day changes.
+    private struct RefreshKey: Equatable {
+        let dayVersion: Int?
+        let active, paused, onBreak: Bool
+    }
+
+    private var refreshKey: RefreshKey {
+        RefreshKey(dayVersion: model.controller?.activityDayVersion, active: model.isActive,
+                   paused: model.isPaused, onBreak: model.isOnBreak)
     }
 
     private func refresh() {
         overview = model.todayOverview()
         generation += 1
+    }
+
+    private func choose(_ next: TodayDisplay) {
+        if (display == .dial) != (next == .dial) {
+            model.setDisplayPreference(next == .dial, NidusModel.Key.popoverFocusDial)
+        }
+        display = next
     }
 
     private func turnOn() {
@@ -167,21 +187,19 @@ private struct TrailingIconLabelStyle: LabelStyle {
     }
 }
 
-/// The ribbon and the top three. Equatable on `generation` and the chosen
-/// list, so the once-a-second redraws of the popover pass it by. The list is
-/// a plain value here, so the comparison reads nothing isolated; the state
-/// behind it stays with the parent, which `choose` changes.
+/// The ribbon and top three, or the dial. Equatable on `generation` and the
+/// chosen display, so the once-a-second redraws of the popover pass it by.
 private struct TodayContent: View, Equatable {
     let overview: TodayOverview
     let generation: Int
-    let kind: ActivityListKind
-    let choose: @MainActor (ActivityListKind) -> Void
+    let display: TodayDisplay
+    let choose: @MainActor (TodayDisplay) -> Void
     let model: NidusModel
     /// Rebuilds the overview after a row is counted as something else.
     let counted: () -> Void
 
     nonisolated static func == (a: TodayContent, b: TodayContent) -> Bool {
-        a.generation == b.generation && a.kind == b.kind
+        a.generation == b.generation && a.display == b.display
     }
 
     /// Three rows of `rowHeight`, kept as the least height so choosing a
@@ -190,20 +208,34 @@ private struct TodayContent: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ActivityDayRibbon(ribbon: overview.ribbon, openSession: { model.openActivity(sessionID: $0) }, compact: true)
-            Picker("List", selection: Binding(get: { kind }, set: { choose($0) })) {
-                ForEach(ActivityListKind.popoverKinds) { Text($0.title).tag($0) }
+            Picker("Show today", selection: Binding(get: { display }, set: { choose($0) })) {
+                ForEach(ActivityListKind.popoverKinds) { Text($0.title).tag(TodayDisplay.list($0)) }
+                Text("Focus Dial").tag(TodayDisplay.dial)
             }
             .pickerStyle(.segmented)
             .controlSize(.mini)
             .labelsHidden()
             .fixedSize()
-            .accessibilityLabel("Rank today by")
-            list
+            .accessibilityLabel("Show today")
+            switch display {
+            case .dial:
+                ActivityFocusDialCompact(data: overview.dial, layout: .beside, animated: true)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 166)
+            case .list(let kind):
+                if overview.state == .empty {
+                    Text("Nothing counted yet today.")
+                        .font(.solanum(.label, weight: .regular))
+                        .foregroundStyle(Solanum.inkMuted)
+                } else {
+                    ActivityDayRibbon(ribbon: overview.ribbon, openSession: { model.openActivity(sessionID: $0) }, compact: true)
+                    list(kind)
+                }
+            }
         }
     }
 
-    private var list: some View {
+    private func list(_ kind: ActivityListKind) -> some View {
         let rows = overview.rows(kind)
         return VStack(alignment: .leading, spacing: 0) {
             if rows.isEmpty {

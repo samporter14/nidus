@@ -172,10 +172,9 @@ enum EndOfDay {
     static func longestWork(in stretches: [FocusActivitySegment], categorizer: ActivityCategorizer) -> EndOfDaySummary.Stretch? {
         var judged: [String: Bool] = [:]
         let work = stretches.filter { $0.end > $0.start }.filter { stretch in
-            let project = ActivityOverrides.project(appID: stretch.appID, title: stretch.title)
-            let key = stretch.appID + "\u{1}" + (stretch.url ?? stretch.site ?? "") + "\u{1}" + (project ?? "")
+            let key = stretch.categoryKey
             if let known = judged[key] { return known }
-            let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: project)
+            let group = categorizer.category(for: stretch)
             let isWork = categorizer.role(forGroup: group) == .work
             judged[key] = isWork
             return isWork

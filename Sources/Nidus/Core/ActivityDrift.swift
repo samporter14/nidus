@@ -126,7 +126,7 @@ enum ActivityDrift {
             if let known = groups[key] {
                 group = known
             } else {
-                group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
+                group = categorizer.category(for: stretch)
                 groups[key] = .some(group)
             }
             let distracting = categorizer.isDistracting(group: group)

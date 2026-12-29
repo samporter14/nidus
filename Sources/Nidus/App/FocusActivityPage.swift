@@ -46,6 +46,9 @@ struct FocusActivityPage: View {
     @State private var displayedScope = ActivityScope(logs: [], sessions: [])
     /// The day ribbon and what it was built from (dayRibbon).
     @State private var keptRibbon: (key: RibbonKey, ribbon: ActivityRibbon)?
+    @State private var keptDial: (key: RibbonKey, dial: ActivityFocusDial)?
+    @State private var dialSessions: [SessionEntry] = []
+    @State private var visitSelection: ActivityVisitSelection?
     @State private var displayedLoadKey: ActivityCacheKey?
     @State private var displayedProjects: [ActivityProjectChoice] = []
     /// Worked out in `reload`, not in `body`, so a redraw doesn't redo it.
@@ -83,7 +86,9 @@ struct FocusActivityPage: View {
     @State private var calendarEvents: [String: [CalendarEvent]] = [:]
     @StateObject private var calendarWatcher = CalendarChangeWatcher()
 
-    private var sessions: [SessionEntry] { model.activitySessions }
+    /// Project names and focus minutes need no activity. Filter by date
+    /// before copying excluded apps out of records that will actually be shown.
+    private var sessionHistory: [SessionEntry] { model.controller?.history.sessions ?? [] }
     private var effectiveNow: Date { now ?? Date() }
     private var displayedTotals: ActivityTotals { displayedScope.totals }
     private var requestedInterval: DateInterval {
@@ -97,7 +102,7 @@ struct FocusActivityPage: View {
                                 start: interval.start, end: interval.end, projectID: projectID, focusOnly: focusOnly,
                                 excluded: model.activityExcludedApps, work: model.workGroup, categories: model.categories,
                                 overrides: model.activityOverrides, categoryFilter: categoryFilter,
-                                includeTimeline: period == .today, awayLabels: model.awayLabels, awayEdits: awayEdits)
+                                includeTimeline: period == .today, awayLabels: model.awayLabels, awayEdits: awayEdits + model.activityVisitRevision)
     }
     /// The session running now, for the ribbon and focus-only views.
     private var liveFocus: ActivityRibbon.Focus? {
@@ -144,7 +149,13 @@ struct FocusActivityPage: View {
                     }
                     switch shape {
                     case .empty:
-                        emptyState
+                        if period == .today && (!dialSessions.isEmpty || filteredLiveFocus.map {
+                            $0.start < requestedInterval.end && $0.end > requestedInterval.start
+                        } == true) {
+                            dayRibbon(scope, sessions: rangeSessions)
+                        } else {
+                            emptyState
+                        }
                     case .awayOnly:
                         // No Mac time, only labelled time away: the day with its
                         // labels, which the ribbon lets you change, and their totals.
@@ -160,6 +171,7 @@ struct FocusActivityPage: View {
                         weekGlance
                         if period != .today { trendsCard }
                         hourHeatmap
+                        FocusSweetSpotsCard(model: model, now: now, calendar: calendar, projectID: projectID)
                         drift
                         ActivitySortCard(model: model, items: displayedUncategorized)
                         rankedList(displayedFiltered ?? scope.totals)
@@ -185,11 +197,14 @@ struct FocusActivityPage: View {
             ActivitySessionRecap(entry: entry)
                 .frame(minWidth: 430, minHeight: 440)
         }
+        .sheet(item: $visitSelection) { ActivityVisitEditor(model: model, source: $0) }
+        .onChange(of: model.activityNamesEnabled) { _, _ in visitSelection = nil }
+        .onChange(of: model.controller?.historyClears) { _, _ in visitSelection = nil }
         .onAppear { refreshProjects() }
         .onChange(of: requestedInterval.start) { _, _ in tracker.resumeTracking() }
         .onChange(of: sections, initial: true) { _, value in tracker.order = value }
         .onChange(of: model.controller?.historyVersion) { _, _ in selectedSession = nil }
-        .onChange(of: model.activityExcludedApps) { _, _ in selectedSession = nil }
+        .onChange(of: model.activityExcludedApps) { _, _ in selectedSession = nil; visitSelection = nil }
         .task(id: requestedCacheKey) { await reload(requestedCacheKey) }
         .task(id: digestRequest) { await reloadDigest(digestRequest) }
         .task(id: comparisonRequest) { await reloadComparison(comparisonRequest) }
@@ -388,7 +403,8 @@ struct FocusActivityPage: View {
         let load: ActivityCacheKey?
         let interval: DateInterval
         let byCategory: Bool
-        let live: ActivityRibbon.Focus?
+        let liveStart: Date?
+        let liveName: String?
         let sessions: [UUID]
         /// The ribbon reaches to now on today: it moves on by the minute.
         let minute: Int
@@ -399,32 +415,76 @@ struct FocusActivityPage: View {
         let interval = requestedInterval
         let live = filteredLiveFocus.flatMap { interval.intersects(DateInterval(start: $0.start, end: $0.end)) ? $0 : nil }
         let byCategory = model.activityRibbonByCategory
-        let key = RibbonKey(load: displayedLoadKey, interval: interval, byCategory: byCategory, live: live,
-                            sessions: sessions.map(\.id), minute: Int(effectiveNow.timeIntervalSinceReferenceDate / 60),
-                            labels: model.awayLabels)
-        let categorizer = displayedCategorizer, now = effectiveNow, labels = model.awayLabels, calendar = calendar
-        let build = {
-            ActivityRibbon(stretches: scope.stretches, sessions: sessions, live: live, day: interval,
-                           now: now, colorBy: byCategory ? .category(categorizer) : .app,
-                           calendar: calendar, away: scope.awayEntries, awayLabels: labels)
-        }
-        let ribbon = keptRibbon.flatMap { $0.key == key ? $0.ribbon : nil } ?? build()
-        return dayRibbonCard(ribbon, scope: scope, sessions: sessions)
-            .task(id: key) { if keptRibbon?.key != key { keptRibbon = (key, ribbon) } }
-    }
-
-    private func dayRibbonCard(_ ribbon: ActivityRibbon, scope: ActivityScope, sessions: [SessionEntry]) -> some View {
-        let byCategory = model.activityRibbonByCategory
+        let showDial = model.activityPrefersDial
+        let entries = showDial ? dialSessions : sessions
+        let key = RibbonKey(load: displayedLoadKey, interval: interval, byCategory: byCategory,
+                            liveStart: live?.start, liveName: live?.name, sessions: entries.map(\.id),
+                            minute: Int(effectiveNow.timeIntervalSinceReferenceDate / 60), labels: model.awayLabels)
+        let canEdit = model.tracksActivityAllDay && displayedDayLog?.stretches.isEmpty == false
+            && !focusOnly && projectID == nil && displayedLoadKey?.start == interval.start
         return NidusSettingsCard {
-            ActivityDayRibbon(ribbon: ribbon, calendar: calendar, openSession: { id in
-                selectedSession = sessions.first { $0.id == id }
-            }, calendarBand: calendarBandState, awayActions: awayActions(for: ribbon),
-               stretches: scope.stretches, now: effectiveNow,
-               colorByCategory: Binding(get: { byCategory }, set: { model.activityRibbonByCategory = $0 }))
-            .id(requestedInterval.start)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Picker("Day view", selection: Binding(get: { showDial }, set: { model.activityPrefersDial = $0 })) {
+                        Text("Timeline").tag(false)
+                        Text("Focus Dial").tag(true)
+                    }
+                    .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 224)
+                    Spacer()
+                    if canEdit {
+                        Button("Review visits…") { editVisit(at: nil) }
+                            .help("Correct individual visits without changing your rules.")
+                    }
+                }
+                if showDial {
+                    let dial = keptDial.flatMap { $0.key == key ? $0.dial : nil }
+                        ?? makeFocusDial(scope, entries: entries, live: live, interval: interval)
+                    ActivityFocusDialView(dial: dial, calendar: calendar) { id in
+                        selectedSession = entries.first { $0.id == id }
+                    }
+                    .task(id: key) { if keptDial?.key != key { keptDial = (key, dial) } }
+                } else {
+                    let ribbon = keptRibbon.flatMap { $0.key == key ? $0.ribbon : nil }
+                        ?? ActivityRibbon(stretches: scope.stretches, sessions: sessions, live: live, day: interval,
+                                          now: effectiveNow, colorBy: byCategory ? .category(displayedCategorizer) : .app,
+                                          calendar: calendar, away: scope.awayEntries, awayLabels: key.labels)
+                    ActivityDayRibbon(ribbon: ribbon, calendar: calendar, openSession: { id in
+                        selectedSession = sessions.first { $0.id == id }
+                    }, calendarBand: calendarBandState, awayActions: awayActions(for: ribbon),
+                       stretches: scope.stretches, now: effectiveNow,
+                       colorByCategory: Binding(get: { byCategory }, set: { model.activityRibbonByCategory = $0 }),
+                       editVisit: canEdit ? { editVisit(at: $0) } : nil)
+                    .task(id: key) { if keptRibbon?.key != key { keptRibbon = (key, ribbon) } }
+                }
+                ActivityVisitUndoBar(model: model)
+            }
+            .id(interval.start)
             .activitySectionAnchor(.day, tracker: tracker)
             .padding(.vertical, 8)
         }
+    }
+
+    private func makeFocusDial(_ scope: ActivityScope, entries: [SessionEntry], live: ActivityRibbon.Focus?,
+                               interval: DateInterval) -> ActivityFocusDial {
+        // The page lists sessions by their start day. The dial also needs the
+        // recorded part of a session that began before midnight.
+        let source: ActivityScope
+        if entries.contains(where: { $0.start < interval.start }) {
+            source = ActivityScope(logs: displayedDayLog.map { [$0] } ?? [], sessions: entries,
+                                   narrowed: focusOnly || projectID != nil,
+                                   live: live.map { DateInterval(start: $0.start, end: $0.end) },
+                                   awayFrom: displayedCategorizer, calendar: calendar)
+        } else { source = scope }
+        return ActivityFocusDial(scope: source, sessions: entries, live: live, day: interval, using: displayedCategorizer)
+    }
+
+    private func editVisit(at date: Date?) {
+        guard let log = displayedDayLog else { return }
+        let initial = date.flatMap { time in log.stretches.first { $0.start <= time && time < $0.end }?.id }
+        let work = displayedCategories.filter { ActivityWorkReview.isWork($0.id, using: displayedCategorizer) }
+            .reduce(0) { $0 + $1.seconds }
+        let records = log.stretches.map { ActivityVisitRecord(day: log.day, stretch: $0) }
+        visitSelection = ActivityVisitSelection(records, initial: initial, work: work, scope: "day")
     }
 
     // MARK: Calendar band
@@ -562,7 +622,7 @@ struct FocusActivityPage: View {
         let earlier = ActivityComparison.sameWeekdayDays(before: day, calendar: calendar)
         let wanted = Set(earlier)
         var focusedByDay: [Date: TimeInterval] = [:]
-        for entry in sessions where request.projectID == nil || entry.projectID == request.projectID {
+        for entry in sessionHistory where request.projectID == nil || entry.projectID == request.projectID {
             let start = calendar.startOfDay(for: entry.start)
             if wanted.contains(start) { focusedByDay[start, default: 0] += max(0, entry.focused) }
         }
@@ -1043,7 +1103,7 @@ struct FocusActivityPage: View {
         let version = model.controller?.historyVersion ?? 0
         guard displayedProjectsVersion != version else { return }
         var seen = Set<UUID>()
-        displayedProjects = sessions.compactMap { entry in
+        displayedProjects = sessionHistory.compactMap { entry in
             guard let id = entry.projectID, let name = entry.projectName, !name.isEmpty,
                   seen.insert(id).inserted else { return nil }
             return ActivityProjectChoice(id: id, name: name)
@@ -1056,6 +1116,9 @@ struct FocusActivityPage: View {
     private func reload(_ key: ActivityCacheKey) async {
         refreshProjects()
         let narrowed = key.focusOnly || key.projectID != nil
+        let sessions = sessionHistory.filter {
+            key.start <= $0.start && $0.start < key.end
+        }.map { $0.hiding(key.excluded) }
         let inRange: [SessionEntry]
         var reused: ActivityScope?
         var built: (logs: [ActivityDayLog], live: DateInterval?)?
@@ -1071,8 +1134,7 @@ struct FocusActivityPage: View {
             reused = displayedScope
         } else {
             inRange = sessions.filter { entry in
-                key.start <= entry.start && entry.start < key.end
-                    && (key.projectID == nil || entry.projectID == key.projectID)
+                key.projectID == nil || entry.projectID == key.projectID
             }.sorted { $0.start > $1.start }
             let recorder = model.controller?.activityRecorder
             let days = dayKeys(from: key.start, to: key.end)
@@ -1094,18 +1156,24 @@ struct FocusActivityPage: View {
         }
         let categorizer = key.categorizer
         // A filter on a category that has since been deleted is dropped.
-        let known = [ActivityCategorizer.workID, ActivityCategorizer.uncategorizedID] + key.categories.map(\.id)
+        let known = [ActivityCategorizer.workID, ActivityCategorizer.personalID, ActivityCategorizer.uncategorizedID] + key.categories.map(\.id)
         let filter = key.categoryFilter.flatMap { known.contains($0) ? $0 : nil }
         // Walking every stretch of a week or a month takes a moment; it runs
         // off the main actor, which keeps drawing, and the page takes the
         // result when it is ready (N6).
-        let summary = await Task.detached(priority: .userInitiated) { [calendar, sessions] in
+        let summary = await Task.detached(priority: .userInitiated) { [calendar] in
             ActivitySummary(reusing: reused, built: built, sessions: inRange, allSessions: sessions, narrowed: narrowed,
                             key: key, filter: filter, calendar: calendar)
         }.value
         guard !Task.isCancelled else { return }
         displayedDayLog = ActivitySummary.dayLogAfterReload(shown: displayedDayLog, loaded: dayLog)
         displayedSessions = inRange
+        if key.includeTimeline {
+            let overnight = sessionHistory.filter {
+                $0.start < key.start && $0.end > key.start && (key.projectID == nil || $0.projectID == key.projectID)
+            }
+            dialSessions = overnight.isEmpty ? inRange : inRange + overnight.map { $0.hiding(key.excluded) }
+        } else { dialSessions = [] }
         displayedInsights = summary.insights
         displayedScope = summary.scope
         displayedCategorizer = categorizer

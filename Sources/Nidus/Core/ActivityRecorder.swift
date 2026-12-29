@@ -873,7 +873,7 @@ final class ActivityRecorder {
         onSave()
     }
 
-    // MARK: Away labels and the highlight
+    // MARK: Changes to recorded days
 
     /// Labels time away. The part on each day goes in that day's file; it
     /// never covers recorded time, the stretch still open included.
@@ -884,43 +884,81 @@ final class ActivityRecorder {
         let openInterval = open.flatMap { closing($0, at: creditedEnd(at: t)) }.map { DateInterval(start: $0.start, end: $0.end) }
         let taken = (openInterval.map { [$0] } ?? []) + alsoTaken
         for (day, piece) in ActivityAway.split(interval, calendar: calendar) {
-            change(day: day) { $0.label(piece, with: label, alsoTaken: taken) }
+            change(day: day) {
+                let previous = $0.away
+                $0.label(piece, with: label, alsoTaken: taken)
+                return $0.away != previous
+            }
         }
     }
 
     func removeAway(id: String, day: String) {
-        change(day: day) { $0.removeAway(id: id) }
+        change(day: day) {
+            let previous = $0.away
+            $0.removeAway(id: id)
+            return $0.away != previous
+        }
+    }
+
+    /// Freeze the open sample at the instant of the edit. Future time in
+    /// the same window always starts automatic, even before the next probe.
+    func editVisits(_ changes: [ActivityVisitChange], day: String, undoing: Bool = false) -> [ActivityVisitChange]? {
+        guard isStarted, settings.enabled, !changes.isEmpty else { return nil }
+        var undo: [ActivityVisitChange]?
+        // Work on a copy only when the visible selection includes unsaved
+        // time. A stale request must leave both the clock and the file alone.
+        let end = creditedEnd(at: clock())
+        let pending = day == log.day ? open.flatMap { closing($0, at: end) } : nil
+        change(day: day) { record in
+            if let pending, changes.contains(where: { $0.interval.end > pending.start }) {
+                var snapshot = record
+                snapshot.add(pending)
+                undo = snapshot.editVisits(changes, undoing: undoing)
+                guard undo != nil else { return false }
+                record = snapshot
+                open?.segment.start = end
+                open?.segment.id = UUID().uuidString
+            } else {
+                undo = record.editVisits(changes, undoing: undoing)
+            }
+            return undo != nil
+        }
+        return undo
     }
 
     /// The day's one-line highlight; nil or blank removes it.
     func setHighlight(_ text: String?, day: String) {
         let kept = ActivityDayLog.keptHighlight(text)
-        change(day: day) { $0.highlight = kept }
+        change(day: day) {
+            guard $0.highlight != kept else { return false }
+            $0.highlight = kept
+            return true
+        }
     }
 
     /// Changes a day's file through the recorder, which owns today's and any
     /// past day still waiting to be written, so neither write undoes the other.
-    private func change(day: String, _ edit: (inout ActivityDayLog) -> Void) {
+    private func change(day: String, _ edit: (inout ActivityDayLog) -> Bool) {
         guard isStarted, settings.enabled else { return }
         if day == log.day {
-            edit(&log)
+            guard edit(&log) else { return }
             hasUnsaved = true
             save(at: clock())
         } else if retained[day] != nil {
-            edit(&retained[day]!.log)
+            guard edit(&retained[day]!.log) else { return }
             flushPast(day)
             pastDayEdits[day, default: 0] += 1
             onSave()
         } else {
             switch store.loadFile(day: day) {
             case .loaded(var onDisk):
-                edit(&onDisk)
+                guard edit(&onDisk) else { return }
                 writePast(onDisk)
                 pastDayEdits[day, default: 0] += 1
                 onSave()
             case .absent:
                 var fresh = ActivityDayLog(day: day)
-                edit(&fresh)
+                guard edit(&fresh) else { return }
                 guard !fresh.isEmpty else { return }
                 writePast(fresh)
                 pastDayEdits[day, default: 0] += 1

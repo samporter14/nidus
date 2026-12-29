@@ -8,16 +8,15 @@
 //  drawn by the widget itself from the end time, so nothing is written
 //  every second.
 //
-//  Today's activity is worked out away from the main actor, on a save and at
-//  most every 15 minutes (WidgetTodayThrottle), and kept here. `publishWidget`
-//  runs every second and only reads what's kept.
+//  Today's activity is worked out away from the main actor at session end
+//  and on throttled saves. Clock ticks only read what's kept.
 //
 
 import Foundation
 import WidgetKit
 
 extension WidgetSnapshot {
-    /// Only the Nidus Today widget has anything new to draw.
+    /// Only Nidus Today and Focus Dial have anything new to draw.
     func differsOnlyInToday(from other: WidgetSnapshot?) -> Bool {
         guard var other, other.today != today else { return false }
         other.today = today
@@ -58,12 +57,22 @@ extension NidusModel {
         // What was counted today stays true after Nidus quits.
         if quitting { snapshot = WidgetSnapshot(setups: snapshot.setups, today: snapshot.today) }
         guard snapshot != Self.lastWidget else { return }
+        // A finished session may be the only record when all-day tracking
+        // is off. In that case there won't be a daily save to wake us up.
+        if !quitting, !isActive, let state = Self.lastWidget?.state, state == .focusing || state == .paused {
+            refreshWidgetToday(force: true)
+        }
         let onlyToday = snapshot.differsOnlyInToday(from: Self.lastWidget)
+        let previous = Self.lastWidget?.today
         Self.lastWidget = snapshot
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: directory.appendingPathComponent(WidgetSnapshot.fileName), options: .atomic)
         if onlyToday {
             WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.todayKind)
+            if snapshot.today?.day != previous?.day || snapshot.today?.dial != previous?.dial
+                || (previous?.dial == nil && snapshot.today?.work != previous?.work) {
+                WidgetCenter.shared.reloadTimelines(ofKind: WidgetSnapshot.dialKind)
+            }
         } else {
             WidgetCenter.shared.reloadAllTimelines()
         }
@@ -79,37 +88,55 @@ extension NidusModel {
         widgetToday = today
     }
 
-    /// A save landed. Worked out only when the throttle says so; the latest
-    /// call wins, so two saves can't finish out of order.
-    func refreshWidgetToday(now: Date = Date()) {
+    /// Throttle ordinary saves. Session endings and manual corrections can
+    /// refresh immediately. The latest call wins if two saves overlap.
+    func refreshWidgetToday(now: Date = Date(), force: Bool = false) {
         guard !Demo.isActive, let controller else { return }
         let day = WidgetToday.key(for: now)
         let source = WidgetTodayThrottle.Source(version: controller.historyClears, excluded: controller.activityExcludedApps)
-        guard widgetTodayThrottle.isDue(day: day, source: source, now: now) else { return }
+        guard force || widgetTodayThrottle.isDue(day: day, source: source, now: now) else { return }
         widgetTodayThrottle.source = source
         widgetTodayTask?.cancel()
         widgetTodayTask = Task { [weak self] in
-            guard let summary = await self?.activityToday(now: now), !Task.isCancelled, let self else { return }
-            let today = summary.total > 0 ? summary : nil
+            guard !Task.isCancelled, let summary = await self?.activityToday(now: now, includeDial: true),
+                  !Task.isCancelled, let self else { return }
+            let today = summary.total > 0 || summary.dial != nil ? summary : nil
+            // An unchanged result is still fresh. Avoid repeating the same
+            // calculation on every recorder save after the interval elapses.
+            widgetTodayThrottle.didWrite(day: day, at: now)
             guard today != widgetToday else { return }
             widgetToday = today
-            widgetTodayThrottle.didWrite(day: day, at: now)
             publishWidget()
         }
     }
 
     /// Today as the views show it, for the widget and the Shortcuts actions.
     /// The record is read here, on the main actor, and split away from it.
-    func activityToday(now: Date = Date()) async -> WidgetToday {
-        let day = WidgetToday.key(for: now)
-        guard let controller else { return WidgetToday(day: day) }
-        var log = controller.activityRecorder.today().hiding(controller.activityExcludedApps)
-        // Tracking off, the recorder still holds the day it stopped on.
-        if log.day != day { log = ActivityDayLog(day: day) }
+    func activityToday(now: Date = Date(), includeDial: Bool = false) async -> WidgetToday {
+        let calendar = Calendar.current
+        guard let controller, let day = calendar.dateInterval(of: .day, for: now) else {
+            return WidgetToday(day: WidgetToday.key(for: now, calendar: calendar))
+        }
+        let excluded = controller.activityExcludedApps
+        let log = TodayOverview.todaysLog(controller.activityRecorder.today(), now: now, calendar: calendar).hiding(excluded)
         let categorizer = activityCategorizer
-        let sessions = activitySessions.filter { $0.end > now.addingTimeInterval(-86_400 * 2) }
-        return await Task.detached(priority: .utility) {
-            ActivityTodaySummary.build(log: log, categorizer: categorizer, sessions: sessions, now: now)
-        }.value
+        // Filter dates before copying or redacting any session's activity.
+        // Shortcuts need only the summary, which uses the daily record.
+        let sessions: [SessionEntry] = includeDial
+            ? ActivityFocusDial.overlapping(controller.history.sessions, day: day).map { $0.hiding(excluded) }
+            : []
+        let live: ActivityRibbon.Focus?
+        if includeDial, controller.engine.isRunning, let start = controller.engine.session?.startedAt, start < now {
+            live = ActivityRibbon.Focus(id: "live", sessionID: nil, start: start, end: now, name: "Focus")
+        } else { live = nil }
+        let worker = Task.detached(priority: .utility) {
+            guard !Task.isCancelled else { return WidgetToday(day: log.day) }
+            var today = ActivityTodaySummary.build(log: log, categorizer: categorizer, sessions: sessions, now: now, calendar: calendar)
+            guard includeDial, !Task.isCancelled else { return today }
+            today.dial = WidgetToday.Dial(TodayOverview.focusDial(log: log, sessions: sessions, live: live,
+                                                                  day: day, categorizer: categorizer, calendar: calendar))
+            return today
+        }
+        return await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
     }
 }

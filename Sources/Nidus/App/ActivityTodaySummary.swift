@@ -38,7 +38,7 @@ enum ActivityTodaySummary {
         // Labelled time away that counts somewhere is time in its category.
         let counted = log.countedStretches(by: categorizer)
         runs.reserveCapacity(counted.count)
-        for stretch in counted where stretch.end > stretch.start {
+        for stretch in counted where stretch.end > stretch.start && stretch.visitChoice != .excluded {
             let key = stretch.categoryKey
             let kind: WidgetToday.Kind
             let id: String?
@@ -47,7 +47,7 @@ enum ActivityTodaySummary {
                 id = knownGroup
             } else {
                 // Neutral time folds into "other", so the widget's JSON is unchanged.
-                let group = categorizer.category(appID: stretch.appID, site: stretch.site, url: stretch.url, title: stretch.title)
+                let group = categorizer.category(for: stretch)
                 id = group
                 groups[key] = .some(group)
                 switch categorizer.role(forGroup: group) {

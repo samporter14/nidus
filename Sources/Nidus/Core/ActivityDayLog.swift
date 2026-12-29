@@ -74,16 +74,26 @@ struct ActivityDayLog: Codable, Equatable, Sendable {
     mutating func add(_ stretch: FocusActivitySegment) {
         guard stretch.end > stretch.start else { return }
         credit(stretch)
-        if let last = stretches.last, ActivityTimeline.touches(last, stretch), ActivityTimeline.sameContext(last, stretch) {
+        if let last = stretches.last, last.visitChoice == stretch.visitChoice,
+           ActivityTimeline.touches(last, stretch), ActivityTimeline.sameContext(last, stretch) {
             stretches[stretches.count - 1].end = stretch.end
             if let url = stretch.url { stretches[stretches.count - 1].url = url }
         } else {
             stretches.append(stretch)
             if stretches.count > Self.stretchLimit {
                 let excess = stretches.count - Self.stretchLimit
-                // A day already cut short before this was kept stays unknown.
-                if knowsCoverage { noteEvicted(stretches.prefix(excess)) }
-                stretches.removeFirst(excess)
+                // Automatic time can be reconstructed from the totals. Keep
+                // explicit corrections until the day itself expires.
+                if stretches.prefix(excess).contains(where: { $0.visitChoice != nil }) {
+                    for _ in 0..<excess {
+                        let index = stretches.firstIndex { $0.visitChoice == nil } ?? 0
+                        if knowsCoverage { noteEvicted(stretches[index...index]) }
+                        stretches.remove(at: index)
+                    }
+                } else {
+                    if knowsCoverage { noteEvicted(stretches.prefix(excess)) }
+                    stretches.removeFirst(excess)
+                }
                 truncated = true
             }
         }
@@ -93,7 +103,12 @@ struct ActivityDayLog: Codable, Equatable, Sendable {
     private mutating func noteEvicted(_ dropped: ArraySlice<FocusActivitySegment>) {
         var ranges = evicted ?? []
         for stretch in dropped where stretch.end > stretch.start {
-            if let last = ranges.last, stretch.start <= last.end {
+            if let last = ranges.last, stretch.start < last.start {
+                // Returning an older correction to Automatic can make it the
+                // next observation folded into totals.
+                ranges.append(DateInterval(start: stretch.start, end: stretch.end))
+                ranges = ActivityCoverage(intervals: ranges).ranges
+            } else if let last = ranges.last, stretch.start <= last.end {
                 ranges[ranges.count - 1] = DateInterval(start: last.start, end: max(last.end, stretch.end))
             } else {
                 ranges.append(DateInterval(start: stretch.start, end: stretch.end))
@@ -168,6 +183,17 @@ struct ActivityDayLog: Codable, Equatable, Sendable {
            let index = totals.firstIndex(where: { matches($0, title: nil) }) {
             totals[index].seconds = max(0, totals[index].seconds - remaining)
         }
+    }
+
+    /// A truncated day normally uses its totals. Pull out corrected stretches
+    /// first so their seconds are counted exactly once with their own choices.
+    var categoryInputs: (stretches: [FocusActivitySegment], rows: [FocusActivity]) {
+        guard truncated else { return (stretches, []) }
+        let edited = stretches.filter { $0.visitChoice != nil }
+        guard !edited.isEmpty else { return ([], totals) }
+        var rest = self
+        for stretch in edited { rest.debit(stretch.seconds, from: stretch) }
+        return (edited, rest.totals.filter { $0.seconds > 0 })
     }
 
     mutating func removeTitles() {

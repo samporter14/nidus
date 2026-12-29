@@ -25,6 +25,8 @@ struct ActivityDayRibbon: View {
     var stretches: [FocusActivitySegment] = []
     var now: Date = Date()
     var colorByCategory: Binding<Bool>? = nil
+    var editVisit: ((Date) -> Void)?
+    @State private var pointedTime: Date?
 
     /// nil fits the whole day, including activity that comes in later.
     @State var zoom: DateInterval? = nil
@@ -363,6 +365,7 @@ struct ActivityDayRibbon: View {
                     let fraction = Double(point.x / width)
                     hoveredFocus = nil
                     hoveredEvent = nil
+                    if editVisit != nil { pointedTime = ribbon.date(at: fraction) }
                     let reach = Double(hoverReach / width)
                     let away = compact ? nil : ribbon.away(at: fraction, reach: 0)
                     hovered = away == nil ? ribbon.block(at: fraction, reach: reach) : nil
@@ -374,6 +377,11 @@ struct ActivityDayRibbon: View {
                     hoveredAway = nil
                     hoveredGap = nil
                     pointer = nil
+                }
+            }
+            .contextMenu {
+                if let editVisit, let date = pointedTime {
+                    Button("Just This Visit…", systemImage: "clock.badge.checkmark") { editVisit(date) }
                 }
             }
             .onTapGesture { point in

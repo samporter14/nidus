@@ -6,7 +6,8 @@
 //  session runs, the break while one runs, and the setups to start when
 //  nothing does. Nidus Today (small, medium and large): today's Work, distracting
 //  and other time, with the day as a ribbon on medium and, on large, focus
-//  sessions marked over it and the day's top categories. (0.8.5 removed the
+//  sessions marked over it and the day's top categories. Focus Dial draws
+//  Work and focus sessions on a daily clock. (0.8.5 removed the
 //  Control Center controls: an OpenURLIntent can't open a nidus:// link, and
 //  the menu bar does the same job.)
 //
@@ -17,7 +18,7 @@
 //  a strict session can't be ended from here.
 //
 //  SwiftPM doesn't build app extensions; Scripts/build-app.sh compiles this
-//  with swiftc beside Core/WidgetSnapshot.swift and App/SolanumTokens.swift.
+//  with swiftc beside WidgetSnapshot, SolanumTokens and the shared dial views.
 //
 
 import AppIntents
@@ -245,16 +246,25 @@ struct NidusStatusWidget: Widget {
 
 struct NidusTodayProvider: TimelineProvider {
     func placeholder(in context: Context) -> NidusEntry {
+        let now = Date()
         let bands = [WidgetToday.Band(startMinute: 540, endMinute: 690, kind: .work),
                      WidgetToday.Band(startMinute: 690, endMinute: 720, kind: .distracting),
                      WidgetToday.Band(startMinute: 780, endMinute: 900, kind: .work),
                      WidgetToday.Band(startMinute: 900, endMinute: 960, kind: .other)]
-        var today = WidgetToday(day: WidgetToday.key(for: .now), work: 16_200, distracting: 1800, other: 3600, bands: bands)
+        var today = WidgetToday(day: WidgetToday.key(for: now), work: 16_200, distracting: 1800, other: 3600, bands: bands)
         today.focus = [.init(startMinute: 555, endMinute: 600), .init(startMinute: 790, endMinute: 850)]
         today.top = [.init(name: "Work", minutes: 270, tint: -2), .init(name: "Writing", minutes: 60, tint: 3),
                      .init(name: "Social", minutes: 30, tint: -1)]
         today.target = .init(name: "Work", seconds: 16_200, target: 21_600, tint: -2)
-        return NidusEntry(date: .now, snapshot: WidgetSnapshot(today: today))
+        if let day = Calendar.current.dateInterval(of: .day, for: now) {
+            func span(_ start: Int, _ end: Int) -> DateInterval {
+                DateInterval(start: day.start.addingTimeInterval(Double(start * 60)), duration: Double((end - start) * 60))
+            }
+            let work = bands.filter { $0.kind == .work }.map { span($0.startMinute, $0.endMinute) }
+            let focus = (today.focus ?? []).map { span($0.startMinute, $0.endMinute) }
+            today.dial = WidgetToday.Dial(ActivityFocusDialData(day: day, work: work, focus: focus, workSeconds: Double(today.work)))
+        }
+        return NidusEntry(date: now, snapshot: WidgetSnapshot(today: today))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (NidusEntry) -> Void) {
@@ -547,10 +557,56 @@ struct NidusTodayWidget: Widget {
     }
 }
 
+// MARK: - Focus Dial
+
+struct NidusFocusDialView: View {
+    let entry: NidusEntry
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    private var layout: ActivityFocusDialCompact.Layout {
+        switch family {
+        case .systemMedium: return .beside
+        case .systemLarge: return .below
+        default: return .face
+        }
+    }
+
+    var body: some View {
+        let fullColor = renderingMode == .fullColor
+        Group {
+            if let data = entry.snapshot.focusDial(at: entry.date) {
+                ActivityFocusDialCompact(data: data, layout: layout, fullColor: fullColor)
+            } else if let today = entry.snapshot.today(at: entry.date), today.work > 0 {
+                // An older app stored only approximate bands for the ribbon.
+                Text("Open Nidus to refresh the Focus Dial.").font(.solanum(.label))
+            } else if let day = Calendar.current.dateInterval(of: .day, for: entry.date) {
+                ActivityFocusDialCompact(data: .init(day: day, work: [], focus: [], workSeconds: 0),
+                                         layout: layout, fullColor: fullColor)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .containerBackground(for: .widget) { WidgetBackground(fullColor: fullColor) }
+        .widgetURL(WidgetSnapshot.popoverURL)
+    }
+}
+
+struct NidusFocusDialWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: WidgetSnapshot.dialKind, provider: NidusTodayProvider()) { entry in
+            NidusFocusDialView(entry: entry)
+        }
+        .configurationDisplayName("Focus Dial")
+        .description("Today’s Work on the outer ring and focus sessions on the inner ring.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
 @main
 struct NidusWidgets: WidgetBundle {
     var body: some Widget {
         NidusStatusWidget()
         NidusTodayWidget()
+        NidusFocusDialWidget()
     }
 }
